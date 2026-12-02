@@ -49,9 +49,9 @@ The app finds the engine through `AGENTSYNC_ROOT` (the directory containing `eng
 **Swift side** (`app/Sources/AgentSync/`):
 
 - `Bridge.swift` runs `python3 -m engine.cli …` as a subprocess with `PYTHONPATH` set to the engine root. It decodes the JSON stdout. `handoff` reports failures as JSON on stdout with a non-zero exit, so the bridge decodes stdout before treating a non-zero exit as an error.
-- `AppModel.swift` is the single `@MainActor` view model: filters, selection, handoff form and keyboard navigation.
+- `AppModel.swift` is the single `@MainActor` view model: library/agent/path filters, sort, selection, and the handoff state machine (`HandoffState.form → executing → done/failed`).
 - `Models.swift` holds the Codable mirrors of the engine's JSON, so changing the engine's JSON shape means updating these types.
-- `ContentView.swift` and `AgentSyncApp.swift` are the UI.
+- The UI follows the stitch design system (`stitch_agent_sync_macos_design_system (1)/DESIGN.md`): `Theme.swift` has the design tokens (agent palettes, adaptive light/dark hexes), `Components.swift` the shared badges, and the 3-column layout is split into `SidebarView.swift` (library views + multi-select agent filter + frequent dirs), `SessionListView.swift`, `DetailView.swift` (message quick-nav, one-click handoff bar), `MessageViews.swift` (bubbles, collapsible reasoning/tool panels, dark code blocks) and `HandoffSheet.swift` (target cards, mode radio cards, result states). `ContentView.swift` is only the root split view, toolbar, sheet and toast.
 - `build_app.sh` copies `engine/` into `AgentSync.app/Contents/Resources/` (excluding `tests` and `__pycache__`). The bundled app therefore runs the engine copy from the bundle, not the repo. Rebuild after any engine change you want the app to pick up. The script does `cd "$ROOT/App"` while the directory on disk is `app`. That only works because macOS is case-insensitive by default.
 
 ## Gotchas
@@ -59,4 +59,4 @@ The app finds the engine through `AGENTSYNC_ROOT` (the directory containing `eng
 - **Tests write to the user's real agent stores.** `test_handoff.py` picks real sessions from the live opencode, DSH and WorkBuddy data, writes copies into every other agent, round-trips them through the readers, and then calls `delete()`. They skip backups (`make_backup=False`). They need all three agents installed with some history, and they fail if the writers' `delete()` is broken. Don't run them casually, and never weaken the `finally: delete` cleanup.
 - Writers mutate other applications' databases. The opencode writer uses a single `BEGIN IMMEDIATE` transaction on a WAL database and generates opencode-style IDs in its own `_Ids` class (`ses_` IDs are bitwise-inverted so new sessions sort first). Follow the same safety pattern (backup, then one transaction) for any new writer.
 - A handoff must only create a new session in the target, titled with the `[from <src>] ` prefix. It must never modify the source session.
-- Adding an agent means adding an adapter, an optional writer and an entry in the `ADAPTERS` dict (and `_writers()`) in `cli.py`. It also means updating the Swift side: `allAgents`/`writableAgents` and the colors in `Models.swift`, and the test dicts in `test_handoff.py`.
+- Adding an agent means adding an adapter, an optional writer and an entry in the `ADAPTERS` dict (and `_writers()`) in `cli.py`. It also means updating the Swift side: `allAgents`/`writableAgents` in `Models.swift`, `agentPalette` in `Theme.swift`, and the test dicts in `test_handoff.py`.

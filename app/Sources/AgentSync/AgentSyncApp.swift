@@ -41,14 +41,14 @@ struct AgentSyncApp: App {
     var body: some Scene {
         WindowGroup("Agent Sync") {
             ContentView().environmentObject(model)
-                .frame(minWidth: 980, minHeight: 600)
+                .frame(minWidth: 1080, minHeight: 640)
                 .task { await model.reload() }
         }
         .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(after: .sidebar) {
                 Button("刷新") { Task { await model.reload() } }.keyboardShortcut("r", modifiers: .command)
-                Button("转交会话…") { model.showHandoff = true }.keyboardShortcut("t", modifiers: .command).disabled(model.selection == nil)
+                Button("转交会话…") { model.openHandoff() }.keyboardShortcut("t", modifiers: .command).disabled(model.selection == nil)
                 Button("上一个会话") { Task { await model.selectNext(-1) } }.keyboardShortcut(.upArrow, modifiers: .option)
                 Button("下一个会话") { Task { await model.selectNext(1) } }.keyboardShortcut(.downArrow, modifiers: .option)
             }

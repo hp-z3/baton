@@ -14,17 +14,6 @@ func agentDisplayName(_ a: String) -> String {
     }
 }
 
-/// System semantic colors only, so the palette follows the OS appearance.
-func agentColor(_ a: String) -> Color {
-    switch a {
-    case "opencode": return .green
-    case "dsh": return .blue
-    case "workbuddy": return .orange
-    case "antigravity": return .purple
-    default: return .gray
-    }
-}
-
 /// Replace the home directory prefix with `~`.
 func displayPath(_ p: String) -> String {
     let h = NSHomeDirectory()
@@ -95,20 +84,4 @@ struct SessionDetail: Decodable {
     }
     let meta: Meta
     let messages: [Message]
-}
-
-// MARK: - Agent logos (official app icons, bundled as PNG)
-
-private var iconCache: [String: NSImage] = [:]
-
-func agentIcon(_ a: String) -> NSImage? {
-    if let i = iconCache[a] { return i }
-    var dirs: [String] = []
-    if let r = Bundle.main.resourcePath { dirs.append(r + "/AgentIcons") }
-    if let root = ProcessInfo.processInfo.environment["AGENTSYNC_ROOT"] { dirs.append(root + "/app/Resources/AgentIcons") }
-    dirs.append(FileManager.default.currentDirectoryPath + "/app/Resources/AgentIcons")
-    for d in dirs {
-        if let i = NSImage(contentsOfFile: d + "/\(a).png") { iconCache[a] = i; return i }
-    }
-    return nil
 }
