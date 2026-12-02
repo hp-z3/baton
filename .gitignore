@@ -1,0 +1,18 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Swift build
+app/.build/
+.swiftpm/
+build/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Scratch / local design assets / backups
+tmp/
+*.zip
+stitch_agent_sync_macos_design_system*/
