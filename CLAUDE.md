@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Baton (formerly "Agent Sync"; the repo directory is still `multi-agent-sync`): a macOS tool that aggregates local session history from four AI coding agents (opencode, DSH, WorkBuddy, Antigravity) and "hands off" a session from one agent to another by writing it into the target agent's native store. It has two parts:
+Baton (formerly "Agent Sync"; the repo and directory are named `baton`): a macOS tool that aggregates local session history from four AI coding agents (opencode, DSH, WorkBuddy, Antigravity) and "hands off" a session from one agent to another by writing it into the target agent's native store. It has two parts:
 
 - `engine/`: a Python package that does all the real work. It is stdlib-only and every CLI command prints JSON.
 - `app/`: a native macOS shell (SwiftPM, macOS 13+, no Xcode project). The UI itself is plain HTML/CSS/JS in `app/Web/`, rendered by a `WKWebView`; Swift only provides the window, the engine bridge and a few system actions. The UI strings are Chinese.
