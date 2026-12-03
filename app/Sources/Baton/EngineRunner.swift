@@ -18,14 +18,14 @@ struct EngineRunner {
     init() {
         let env = ProcessInfo.processInfo.environment
         let fm = FileManager.default
-        if let r = env["AGENTSYNC_ROOT"], !r.isEmpty {
+        if let r = env["BATON_ROOT"], !r.isEmpty {
             root = r
         } else if let res = Bundle.main.resourcePath, fm.fileExists(atPath: res + "/engine/cli.py") {
             root = res
         } else {
             root = fm.currentDirectoryPath
         }
-        let candidates = [env["AGENTSYNC_PYTHON"],
+        let candidates = [env["BATON_PYTHON"],
                           "/Library/Frameworks/Python.framework/Versions/3.11/bin/python3",
                           "/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"].compactMap { $0 }
         python = candidates.first { fm.isExecutableFile(atPath: $0) } ?? "/usr/bin/python3"
@@ -57,7 +57,7 @@ struct EngineRunner {
         p.standardError = err
         let t0 = Date()
         do { try p.run() } catch { throw EngineError(message: "cannot start python (\(python)): \(error.localizedDescription)") }
-        let trace = ProcessInfo.processInfo.environment["AGENTSYNC_TRACE"] == "1"
+        let trace = ProcessInfo.processInfo.environment["BATON_TRACE"] == "1"
         defer { if trace { FileHandle.standardError.write(Data(String(format: "[trace] %@ %.2fs\n", args.prefix(3).joined(separator: " "), Date().timeIntervalSince(t0)).utf8)) } }
 
         // Drain stderr on its own thread so neither pipe can fill up and block the child.

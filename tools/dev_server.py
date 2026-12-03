@@ -20,7 +20,7 @@ def engine_cmd(args):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "AgentSyncDev/1"
+    server_version = "BatonDev/1"
 
     def log_message(self, fmt, *a):
         sys.stderr.write("[dev] " + (fmt % a) + "\n")
@@ -114,7 +114,7 @@ def main():
     ap.add_argument("--port", type=int, default=8765)
     a = ap.parse_args()
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
-    print(f"Agent Sync dev server: http://127.0.0.1:{a.port}/", flush=True)
+    print(f"Baton dev server: http://127.0.0.1:{a.port}/", flush=True)
     srv.serve_forever()
 
 

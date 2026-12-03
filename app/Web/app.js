@@ -1,9 +1,9 @@
-/* Agent Sync UI (v3 "paper"). Plain JS, no build step. All data comes from the Python engine via
-   AS_BRIDGE; every value rendered into HTML goes through esc(). */
+/* Baton UI (v3 "paper"). Plain JS, no build step. All data comes from the Python engine via
+   BATON_BRIDGE; every value rendered into HTML goes through esc(). */
 (function () {
   'use strict';
-  const B = window.AS_BRIDGE;
-  const md = window.AS_MD;
+  const B = window.BATON_BRIDGE;
+  const md = window.BATON_MD;
 
   const AGENTS = ['opencode', 'dsh', 'workbuddy', 'antigravity'];
   const WRITABLE = ['opencode', 'dsh', 'workbuddy'];
@@ -115,8 +115,8 @@
 
   function prefs(save) {
     try {
-      if (save) localStorage.setItem('agentsync.prefs', JSON.stringify({ layout: S.layout, sort: S.sort }));
-      else Object.assign(S, JSON.parse(localStorage.getItem('agentsync.prefs') || '{}'));
+      if (save) localStorage.setItem('baton.prefs', JSON.stringify({ layout: S.layout, sort: S.sort }));
+      else Object.assign(S, JSON.parse(localStorage.getItem('baton.prefs') || '{}'));
     } catch (e) { /* storage unavailable for this origin: keep defaults */ }
   }
 
@@ -1287,7 +1287,7 @@ ${body}<div class="rf">${foot}</div></div></div>`;
       const s = S.byKey.get(k);
       if (s && !(S.r && keyOf(S.r.item) === k)) openReader(s);
     });
-    window.AgentSync = { refresh: () => reloadData(true), palette: () => openPalette(), state: S };
+    window.Baton = { refresh: () => reloadData(true), palette: () => openPalette(), state: S };
     const want = hashKey();
     reloadData().then(() => {
       const s = want && S.byKey.get(want);

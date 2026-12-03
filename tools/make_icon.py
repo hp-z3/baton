@@ -1,4 +1,4 @@
-"""Generate the Agent Sync app icon ("relay cards": an ink plate, one session card handed over another,
+"""Generate the Baton app icon ("relay cards": an ink plate, one session card handed over another,
 coral relay arrow) from SVG, rendered by system Chrome through Playwright.
 
     python3 tools/make_icon.py        # needs Google Chrome + `pip install playwright` (no browser download)
@@ -84,7 +84,7 @@ def render(pg, body, px, path, tmp):
 
 
 def main():
-    tmp = pathlib.Path(tempfile.mkdtemp(prefix="agentsync-icon-"))
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="baton-icon-"))
     iconset = tmp / "AppIcon.iconset"
     iconset.mkdir()
     # (file name, pixel size); pixel sizes <= 32 use the simplified drawing.

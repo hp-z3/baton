@@ -1,6 +1,6 @@
 # Kiro project notes
 
-Agent Sync aggregates local AI coding agent sessions and hands them off between
+Baton aggregates local AI coding agent sessions and hands them off between
 agents in their native formats.
 
 - `engine/` — Python CLI engine and agent adapters/writers.

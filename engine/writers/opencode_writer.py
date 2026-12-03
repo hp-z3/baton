@@ -4,7 +4,7 @@ import json, os, random, sqlite3, string, time
 from ..uir import Session, Message, Block
 
 DB = os.path.expanduser("~/.local/share/opencode/opencode.db")
-BACKUP_DIR = os.path.expanduser("~/Library/Application Support/MultiAgentSync/backups")
+from ..paths import BACKUP_DIR, ensure_data_dir
 VERSION = "2.2.5"
 _B62 = string.digits + string.ascii_letters
 _M48 = (1 << 48) - 1
@@ -30,6 +30,7 @@ class _Ids:
 
 def backup():
     from ._backup import prune  # retention applied after the new backup is created
+    ensure_data_dir()
     os.makedirs(BACKUP_DIR, exist_ok=True)
     dst = os.path.join(BACKUP_DIR, f"opencode-{int(time.time())}.db")
     src = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)

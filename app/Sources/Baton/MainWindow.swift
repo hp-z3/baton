@@ -24,7 +24,7 @@ final class WindowController: NSObject, WKScriptMessageHandlerWithReply, WKNavig
     let window: NSWindow
     let web: AppWebView
     private let runner = EngineRunner()
-    private let queue = DispatchQueue(label: "agentsync.engine", qos: .userInitiated, attributes: .concurrent)
+    private let queue = DispatchQueue(label: "baton.engine", qos: .userInitiated, attributes: .concurrent)
     private var onReady: (() -> Void)?
 
     init(onReady: (() -> Void)? = nil) {
@@ -35,7 +35,7 @@ final class WindowController: NSObject, WKScriptMessageHandlerWithReply, WKNavig
         cfg.setURLSchemeHandler(WebAssets(), forURLScheme: WebAssets.scheme)
         web = AppWebView(frame: .zero, configuration: cfg)
         web.setValue(false, forKey: "drawsBackground") // no white flash before the page paints
-        if #available(macOS 13.3, *), ProcessInfo.processInfo.environment["AGENTSYNC_INSPECT"] == "1" { web.isInspectable = true }
+        if #available(macOS 13.3, *), ProcessInfo.processInfo.environment["BATON_INSPECT"] == "1" { web.isInspectable = true }
 
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1360, height: 860),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -44,7 +44,7 @@ final class WindowController: NSObject, WKScriptMessageHandlerWithReply, WKNavig
         uc.addScriptMessageHandler(self, contentWorld: .page, name: "engine")
         web.navigationDelegate = self
         window.delegate = self
-        window.title = "Agent Sync"
+        window.title = "Baton"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = false
@@ -52,8 +52,8 @@ final class WindowController: NSObject, WKScriptMessageHandlerWithReply, WKNavig
         window.backgroundColor = NSColor(srgbRed: 0.965, green: 0.957, blue: 0.937, alpha: 1)
         window.appearance = NSAppearance(named: .aqua) // the paper theme is light-only
         window.contentView = web
-        window.setFrameAutosaveName("AgentSyncMain")
-        if !window.setFrameUsingName("AgentSyncMain") { window.center() }
+        window.setFrameAutosaveName("BatonMain")
+        if !window.setFrameUsingName("BatonMain") { window.center() }
         web.load(URLRequest(url: URL(string: "\(WebAssets.scheme)://\(WebAssets.host)/index.html")!))
     }
 
@@ -125,13 +125,13 @@ final class WindowController: NSObject, WKScriptMessageHandlerWithReply, WKNavig
         guard let data = try? JSONSerialization.data(withJSONObject: ["job": job, "event": event]),
               let json = String(data: data, encoding: .utf8) else { return }
         DispatchQueue.main.async {
-            self.web.evaluateJavaScript("window.__agentSyncEvent && window.__agentSyncEvent(\(json))", completionHandler: nil)
+            self.web.evaluateJavaScript("window.__batonEvent && window.__batonEvent(\(json))", completionHandler: nil)
         }
     }
 
     // MARK: window & menu actions
-    func openPalette() { web.evaluateJavaScript("window.AgentSync && window.AgentSync.palette()", completionHandler: nil) }
-    func refresh() { web.evaluateJavaScript("window.AgentSync && window.AgentSync.refresh()", completionHandler: nil) }
+    func openPalette() { web.evaluateJavaScript("window.Baton && window.Baton.palette()", completionHandler: nil) }
+    func refresh() { web.evaluateJavaScript("window.Baton && window.Baton.refresh()", completionHandler: nil) }
 
     /// PNG of the current web content (used by the self-check / screenshots).
     func snapshot(_ done: @escaping (Data?) -> Void) {

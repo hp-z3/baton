@@ -94,5 +94,5 @@
     return out.join('');
   }
 
-  window.AS_MD = md;
+  window.BATON_MD = md;
 })();

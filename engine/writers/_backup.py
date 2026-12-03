@@ -1,7 +1,6 @@
 """Backup retention: keep only the newest N backups per agent so repeated handoffs cannot fill the disk."""
 import glob, os
-
-BACKUP_DIR = os.path.expanduser("~/Library/Application Support/MultiAgentSync/backups")
+from ..paths import BACKUP_DIR
 KEEP = 2
 
 

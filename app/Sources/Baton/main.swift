@@ -1,6 +1,6 @@
 import AppKit
 
-// Entry point. AGENTSYNC_SNAPSHOT=<dir> turns the app into a self-check: it loads the UI, waits until the
+// Entry point. BATON_SNAPSHOT=<dir> turns the app into a self-check: it loads the UI, waits until the
 // page reports it is ready, writes <dir>/native-home.png (a snapshot of the real WKWebView) and exits.
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -8,13 +8,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildMenu()
-        let snapDir = ProcessInfo.processInfo.environment["AGENTSYNC_SNAPSHOT"]
+        let snapDir = ProcessInfo.processInfo.environment["BATON_SNAPSHOT"]
         wc = WindowController(onReady: snapDir == nil ? nil : { [weak self] in self?.selfCheck(into: snapDir!) })
         wc?.window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         if snapDir != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 90) { [weak self] in // never hang forever
-                let js = "JSON.stringify({status: window.AgentSync && window.AgentSync.state.status, errors: window.AgentSync && window.AgentSync.state.errors, n: window.AgentSync && window.AgentSync.state.sessions.length, href: location.href})"
+                let js = "JSON.stringify({status: window.Baton && window.Baton.state.status, errors: window.Baton && window.Baton.state.errors, n: window.Baton && window.Baton.state.sessions.length, href: location.href})"
                 self?.wc?.web.evaluateJavaScript(js) { v, e in
                     FileHandle.standardError.write(Data("self-check timed out waiting for the page; page state: \(v as? String ?? "unavailable (\(e?.localizedDescription ?? "no page"))")\n".utf8))
                     exit(2)
@@ -33,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     FileHandle.standardError.write(Data("snapshot failed\n".utf8)); exit(1)
                 }
                 print("snapshot: \(dir)/native-home.png (\(png.count) bytes)")
-                if ProcessInfo.processInfo.environment["AGENTSYNC_PROBE"] == "1" { self.probe() } else { exit(0) }
+                if ProcessInfo.processInfo.environment["BATON_PROBE"] == "1" { self.probe() } else { exit(0) }
             }
         }
     }
@@ -43,12 +43,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func probe() {
         guard let wc = wc else { exit(1) }
         let js = """
-        const S = window.AgentSync.state, B = window.AS_BRIDGE, out = { native: B.native, sessions: S.sessions.length };
+        const S = window.Baton.state, B = window.BATON_BRIDGE, out = { native: B.native, sessions: S.sessions.length };
         const src = S.sessions.find(s => s.source === 'dsh' && s.message_count >= 2 && s.message_count <= 6 && !s.title.startsWith('[from'));
         const events = [];
         const r = await B.handoff(['handoff', src.source, src.session_id, 'workbuddy', '--mode', 'native', '--events'], ev => events.push(ev.step + ':' + ev.status));
         out.handoff = { ok: r.ok, id: r.id, mode: r.mode, verify: r.verify && r.verify.ok, events };
-        await B.copy('agentsync-probe');
+        await B.copy('baton-probe');
         let denied = null;
         try { await B.engine(['rm', '-rf', '/']); } catch (e) { denied = String(e.message || e); }
         out.denied = denied;
@@ -82,13 +82,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let m = NSMenu(title: title); items.forEach { m.addItem($0) }
             host.submenu = m
         }
-        submenu("Agent Sync", [
-            item("关于 Agent Sync", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+        submenu("Baton", [
+            item("关于 Baton", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
             .separator(),
-            item("隐藏 Agent Sync", #selector(NSApplication.hide(_:)), "h"),
+            item("隐藏 Baton", #selector(NSApplication.hide(_:)), "h"),
             item("隐藏其他", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
             .separator(),
-            item("退出 Agent Sync", #selector(NSApplication.terminate(_:)), "q"),
+            item("退出 Baton", #selector(NSApplication.terminate(_:)), "q"),
         ])
         // The web page owns ⌘K / ⌘F / ⌘R / ⌘E / ⌘T, so the menu only lists them (empty key equivalents) to stay discoverable.
         submenu("编辑", [

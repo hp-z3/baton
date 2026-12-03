@@ -5,7 +5,7 @@ from ..uir import Session, Message, Block
 
 ROOT = os.path.expanduser("~/.workbuddy/projects")
 DB = os.path.expanduser("~/.workbuddy/workbuddy.db")
-BACKUP_DIR = os.path.expanduser("~/Library/Application Support/MultiAgentSync/backups")
+from ..paths import BACKUP_DIR, ensure_data_dir
 
 
 def _enc(cwd):
@@ -21,6 +21,7 @@ def _uid7(ms):
 
 def backup_db():
     from ._backup import prune  # retention applied after the new backup is created
+    ensure_data_dir()
     os.makedirs(BACKUP_DIR, exist_ok=True)
     dst = os.path.join(BACKUP_DIR, f"workbuddy-{int(time.time())}.db")
     src = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)

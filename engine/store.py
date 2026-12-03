@@ -1,12 +1,12 @@
 """Own metadata DB: unified archive flags, handoff records."""
 import os, sqlite3, time
+from .paths import DATA_DIR, ensure_data_dir
 
-DIR = os.path.expanduser("~/Library/Application Support/MultiAgentSync")
-DB = os.path.join(DIR, "meta.db")
+DB = os.path.join(DATA_DIR, "meta.db")
 
 
 def conn():
-    os.makedirs(DIR, exist_ok=True)
+    ensure_data_dir()
     c = sqlite3.connect(DB)
     c.execute("create table if not exists archive(source text, session_id text, archived int, ts int, primary key(source,session_id))")
     c.execute("create table if not exists handoff(id integer primary key autoincrement, src text, src_id text, dst text, dst_id text, mode text, ts int, note text)")

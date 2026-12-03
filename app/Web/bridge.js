@@ -9,7 +9,7 @@
   let seq = 0;
 
   // Swift calls this for every handoff progress event: {job, event}.
-  window.__agentSyncEvent = function (msg) {
+  window.__batonEvent = function (msg) {
     const f = msg && listeners[msg.job];
     if (f) f(msg.event);
   };
@@ -88,5 +88,5 @@
   function dragRegions(regions) { if (native) wk.postMessage({ op: 'dragRegions', ...regions }).catch(() => {}); }
   function ready(info) { if (native) wk.postMessage({ op: 'ready', ...info }).catch(() => {}); }
 
-  window.AS_BRIDGE = { native, engine, handoff, copy, reveal, dragRegions, ready };
+  window.BATON_BRIDGE = { native, engine, handoff, copy, reveal, dragRegions, ready };
 })();

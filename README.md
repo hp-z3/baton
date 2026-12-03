@@ -1,17 +1,19 @@
-# Agent Sync
+# Baton
 
-Agent Sync is a macOS tool that aggregates local session history from four AI coding agents — **opencode**, **DSH**, **WorkBuddy**, and **Antigravity** — and hands a session off from one agent to another by writing it into the target agent's native store. The target can then resume the session as if it had created it itself.
+*Formerly Baton.*
+
+Baton is a macOS tool that aggregates local session history from four AI coding agents — **opencode**, **DSH**, **WorkBuddy**, and **Antigravity** — and hands a session off from one agent to another by writing it into the target agent's native store. The target can then resume the session as if it had created it itself.
 
 ## Why
 
-Each agent keeps its sessions in its own private storage, so switching agents means losing the old context. Copy-pasting text loses tool calls, reasoning and file changes. Agent Sync reads every local session into a unified format, then writes it into the target agent's native format so the handoff keeps as much detail as possible.
+Each agent keeps its sessions in its own private storage, so switching agents means losing the old context. Copy-pasting text loses tool calls, reasoning and file changes. Baton reads every local session into a unified format, then writes it into the target agent's native format so the handoff keeps as much detail as possible.
 
 ## How it works
 
 - `engine/` — stdlib-only Python package. `engine/uir.py` defines the Unified Intermediate Representation (UIR). Each agent has a read adapter (`engine/adapters/`) and, where possible, a native writer (`engine/writers/`). Antigravity is read-only because its session payloads are schema-less protobuf.
 - `app/` — native macOS shell built with SwiftPM (macOS 13+, no Xcode project). The interface is plain HTML/CSS/JS in `app/Web/`, rendered in a `WKWebView`; Swift provides the window and calls the Python CLI through a subprocess, talking JSON.
 
-Archiving is stored in Agent Sync's own SQLite metadata DB and never modifies the source agent's data. Handoff first tries a native write; if that fails it falls back to creating a new session with the old conversation injected as context. Before writing, Agent Sync takes an online backup of the target database and keeps only the two most recent backups per agent.
+Archiving is stored in Baton's own SQLite metadata DB and never modifies the source agent's data. Handoff first tries a native write; if that fails it falls back to creating a new session with the old conversation injected as context. Before writing, Baton takes an online backup of the target database and keeps only the two most recent backups per agent.
 
 ## Commands
 
@@ -27,7 +29,7 @@ python3 -m engine.cli handoff <src> <session_id> <dst> [--mode native|inject] [-
 Build the app:
 
 ```bash
-./build_app.sh        # builds build/AgentSync.app
+./build_app.sh        # builds build/Baton.app
 cd app && swift build # development build of the Swift shell only
 python3 tools/dev_server.py   # run the UI in a browser at http://127.0.0.1:8765 against your real sessions
 ```

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Agent Sync: a macOS tool that aggregates local session history from four AI coding agents (opencode, DSH, WorkBuddy, Antigravity) and "hands off" a session from one agent to another by writing it into the target agent's native store. It has two parts:
+Baton (formerly "Agent Sync"; the repo directory is still `multi-agent-sync`): a macOS tool that aggregates local session history from four AI coding agents (opencode, DSH, WorkBuddy, Antigravity) and "hands off" a session from one agent to another by writing it into the target agent's native store. It has two parts:
 
 - `engine/`: a Python package that does all the real work. It is stdlib-only and every CLI command prints JSON.
 - `app/`: a native macOS shell (SwiftPM, macOS 13+, no Xcode project). The UI itself is plain HTML/CSS/JS in `app/Web/`, rendered by a `WKWebView`; Swift only provides the window, the engine bridge and a few system actions. The UI strings are Chinese.
@@ -24,14 +24,14 @@ python3 -m engine.cli handoff <src> <session_id> <dst> [--mode native|inject] [-
 python3 -m unittest engine.tests.test_handoff                           # all tests
 python3 -m unittest engine.tests.test_handoff.Handoff.test_inject_fallback   # single test
 
-./build_app.sh        # builds build/AgentSync.app (swift build -c release, manual bundle, ad-hoc codesign)
+./build_app.sh        # builds build/Baton.app (swift build -c release, manual bundle, ad-hoc codesign)
 cd app && swift build # dev build of the Swift shell only
 python3 tools/make_icon.py     # regenerates app/Resources/AppIcon.icns, icon_1024.png and app/Web/img/app.png from SVG (needs Google Chrome + playwright); 16/32px use a simplified drawing
 python3 tools/dev_server.py   # serves app/Web in any browser at http://127.0.0.1:8765 with the real engine behind it (no Swift needed)
-AGENTSYNC_SNAPSHOT=/tmp/x build/AgentSync.app/Contents/MacOS/AgentSync  # headless self-check: loads the UI in the real WKWebView, saves native-home.png, exits (add AGENTSYNC_PROBE=1 to also run a REAL handoff through the native bridge: it creates a session you must delete)
+BATON_SNAPSHOT=/tmp/x build/Baton.app/Contents/MacOS/Baton  # headless self-check: loads the UI in the real WKWebView, saves native-home.png, exits (add BATON_PROBE=1 to also run a REAL handoff through the native bridge: it creates a session you must delete)
 ```
 
-The app finds the engine through `AGENTSYNC_ROOT` (the directory containing `engine/`), falling back to the bundle's `Resources/` and then the current directory. It finds Python through `AGENTSYNC_PYTHON`, then a hardcoded list of common paths.
+The app finds the engine through `BATON_ROOT` (the directory containing `engine/`), falling back to the bundle's `Resources/` and then the current directory. It finds Python through `BATON_PYTHON`, then a hardcoded list of common paths.
 
 ## Architecture
 
@@ -44,17 +44,17 @@ The app finds the engine through `AGENTSYNC_ROOT` (the directory containing `eng
   - Antigravity: SQLite files whose step payloads are schema-less protobuf. It uses a hand-written minimal decoder (`_parse`/`_get`), so field numbers are hardcoded and fragile.
 - `engine/writers/<agent>_writer.py` exist only for opencode, dsh and workbuddy. Antigravity is intentionally export-only, and the CLI rejects it as a handoff target. Each writer exposes `write(sess, mode, cwd, make_backup, title_prefix)` and `delete(session_id)`. `delete` exists for test cleanup (and for removing sessions a self-check/probe created); the app UI never calls it.
 - `engine/cli.py` is the only entry point the app uses (`list`, `show`, `archive`, `history`, `handoff`). `list` rows carry an `excerpt` (first user message) for card previews; `show` keeps one-line tool argument summaries, durations and output previews; `handoff --events` prints `@@EVENT {json}` progress lines on stderr (read, backup, write, verify) and ends with a read-back verification that compares user turns and tool counts. `handoff` tries `native` mode first. If the writer raises, it falls back to `inject` mode and records the reason in `note`. Inject mode writes a single user message containing `Session.to_transcript()`. Unknown or read-only targets exit with code 2 and a JSON error on stdout.
-- `engine/store.py` is the tool's own SQLite DB at `~/Library/Application Support/MultiAgentSync/meta.db`. It holds the unified archive flags and the handoff log. **Archiving never touches the source agent's store**, though adapters still report each agent's `native_archived` state.
+- `engine/store.py` is the tool's own SQLite DB at `~/Library/Application Support/Baton/meta.db` (paths live in `engine/paths.py`; builds from before the rename used `MultiAgentSync/`, and `ensure_data_dir()` renames that directory to `Baton/` the first time it is needed). It holds the unified archive flags and the handoff log. **Archiving never touches the source agent's store**, though adapters still report each agent's `native_archived` state.
 - `engine/writers/_backup.py` has the shared backup retention helper (`prune`, keeps the newest 2 per agent). opencode's `backup()` takes an online SQLite backup before every write and then prunes. Check that dsh and workbuddy writers use the same helper when you change backup behavior.
 
 **App side** (`app/`):
 
-- `Web/` is the whole UI (design "v3 paper": warm light theme, serif headings, coral accent). `index.html` + `style.css` + `app.js` (state, rendering, keyboard, drag-to-dock, ⌘K palette, handoff overlay), `md.js` (small HTML-escaping Markdown renderer) and `bridge.js`. No build step, no dependencies. `app.js` talks to the engine only through `window.AS_BRIDGE`.
+- `Web/` is the whole UI (design "v3 paper": warm light theme, serif headings, coral accent). `index.html` + `style.css` + `app.js` (state, rendering, keyboard, drag-to-dock, ⌘K palette, handoff overlay), `md.js` (small HTML-escaping Markdown renderer) and `bridge.js`. No build step, no dependencies. `app.js` talks to the engine only through `window.BATON_BRIDGE`.
 - `bridge.js` has two backends with the same API: inside the app it uses `webkit.messageHandlers.engine` (reply-capable handler); in a normal browser it uses the HTTP API of `tools/dev_server.py`. That is what makes the UI testable with Playwright against real data.
-- `Sources/AgentSync/main.swift` is the AppKit entry point and menu bar. `MainWindow.swift` owns the borderless-titlebar window, the `WKWebView`, the JS message handler (`engine`, `handoff`, `copy`, `reveal`, `dragRegions`, `ready`) and window dragging driven by the regions the page reports. `WebAssets.swift` serves `Contents/Resources/Web` under `agentsync://app/…` (path-traversal checked). `EngineRunner.swift` runs `python3 -m engine.cli …` with a command whitelist (`list/show/archive/history/handoff`), parses `@@EVENT ` progress lines on stderr, and widens PATH so a Finder-launched app can find Homebrew `zstd`. Read-only commands are killed after 90 s (handoff never is); `bridge.js` also rejects reads after 45–60 s so the UI shows an error instead of spinning. `AGENTSYNC_TRACE=1` logs each engine call's duration to stderr.
-- The page's CSP only allows its own origin. Navigation away from `agentsync://app` is cancelled, and message handlers reject any frame that is not the main frame of that origin.
+- `Sources/Baton/main.swift` is the AppKit entry point and menu bar. `MainWindow.swift` owns the borderless-titlebar window, the `WKWebView`, the JS message handler (`engine`, `handoff`, `copy`, `reveal`, `dragRegions`, `ready`) and window dragging driven by the regions the page reports. `WebAssets.swift` serves `Contents/Resources/Web` under `baton://app/…` (path-traversal checked). `EngineRunner.swift` runs `python3 -m engine.cli …` with a command whitelist (`list/show/archive/history/handoff`), parses `@@EVENT ` progress lines on stderr, and widens PATH so a Finder-launched app can find Homebrew `zstd`. Read-only commands are killed after 90 s (handoff never is); `bridge.js` also rejects reads after 45–60 s so the UI shows an error instead of spinning. `BATON_TRACE=1` logs each engine call's duration to stderr.
+- The page's CSP only allows its own origin. Navigation away from `baton://app` is cancelled, and message handlers reject any frame that is not the main frame of that origin.
 - Engine JSON is consumed directly as JS objects. Changing the engine's JSON shape means updating `app/Web/app.js` (there are no Swift model types any more).
-- `build_app.sh` copies `engine/` and `app/Web/` into `AgentSync.app/Contents/Resources/` (excluding `tests`, `__pycache__`). The bundled app therefore runs the engine and UI copies from the bundle, not the repo. Rebuild after any change you want the app to pick up.
+- `build_app.sh` copies `engine/` and `app/Web/` into `Baton.app/Contents/Resources/` (excluding `tests`, `__pycache__`). The bundled app therefore runs the engine and UI copies from the bundle, not the repo. Rebuild after any change you want the app to pick up.
 
 ## Gotchas
 

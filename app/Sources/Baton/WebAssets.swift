@@ -1,16 +1,16 @@
 import Foundation
 import WebKit
 
-/// Serves the bundled UI (Contents/Resources/Web) under agentsync://app/…, so the page gets a stable
+/// Serves the bundled UI (Contents/Resources/Web) under baton://app/…, so the page gets a stable
 /// origin (localStorage works) and never touches file:// URLs.
 final class WebAssets: NSObject, WKURLSchemeHandler {
-    static let scheme = "agentsync"
+    static let scheme = "baton"
     static let host = "app"
 
-    /// Where the UI files live: the bundle, or AGENTSYNC_WEB for development.
+    /// Where the UI files live: the bundle, or BATON_WEB for development.
     static func webRoot() -> String {
         let fm = FileManager.default
-        if let w = ProcessInfo.processInfo.environment["AGENTSYNC_WEB"], fm.fileExists(atPath: w + "/index.html") { return w }
+        if let w = ProcessInfo.processInfo.environment["BATON_WEB"], fm.fileExists(atPath: w + "/index.html") { return w }
         if let r = Bundle.main.resourcePath, fm.fileExists(atPath: r + "/Web/index.html") { return r + "/Web" }
         return fm.currentDirectoryPath + "/app/Web"
     }
