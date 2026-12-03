@@ -3,8 +3,15 @@
   "id": "antigravity",
   "name": "Antigravity",
   "color": "#8B5CF6",
-  "aliases": ["ag", "antigravity", "gemini"],
+  "aliases": [
+    "ag",
+    "antigravity",
+    "gemini"
+  ],
   "writable": true,
   "native": false,
-  "backup": "db"
+  "backup": "db",
+  "order": 4,
+  "quit_required": true,
+  "open_hint": "新会话已写入 Antigravity,标题以「[from {src}] 」开头"
 }

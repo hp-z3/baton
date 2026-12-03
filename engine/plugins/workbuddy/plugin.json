@@ -3,8 +3,12 @@
   "id": "workbuddy",
   "name": "WorkBuddy",
   "color": "#F59E0B",
-  "aliases": ["wb", "workbuddy"],
+  "aliases": [
+    "wb",
+    "workbuddy"
+  ],
   "writable": true,
   "native": true,
-  "backup": "db"
+  "backup": "db",
+  "order": 3
 }

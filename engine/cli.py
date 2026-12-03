@@ -107,7 +107,7 @@ def cmd_plugins(a):
     st = registry.settings()
     rows = []
     for pid, m in registry.manifests().items():
-        rows.append({**m, **st[pid]})
+        rows.append({**m, **st[pid], "icon": registry.icon_data_uri(pid)})
     print(json.dumps({"first_run": registry.first_run(), "plugins": rows, "errors": registry.errors()}, ensure_ascii=False))
 
 

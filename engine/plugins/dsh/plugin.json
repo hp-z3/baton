@@ -3,9 +3,14 @@
   "id": "dsh",
   "name": "DeepSeek Harness",
   "color": "#2563EB",
-  "aliases": ["dsh", "deepseek", "harness"],
+  "aliases": [
+    "dsh",
+    "deepseek",
+    "harness"
+  ],
   "writable": true,
   "native": true,
   "backup": "none",
-  "no_backup_reason": "DeepSeek Harness 只新建会话目录,不覆盖已有数据"
+  "no_backup_reason": "只新建会话目录,不覆盖已有数据",
+  "order": 2
 }

@@ -36,7 +36,7 @@ def _validate(dir_name, m):
 
 
 def discover(root=PLUGIN_ROOT):
-    """Return (manifests, errors). manifests maps id to manifest, in directory-name order."""
+    """Return (manifests, errors). manifests maps id to manifest, sorted by "order" then id."""
     manifests, errors = {}, {}
     for d in sorted(os.listdir(root)):
         path = os.path.join(root, d)
@@ -52,7 +52,18 @@ def discover(root=PLUGIN_ROOT):
             manifests[m["id"]] = m
         except Exception as e:  # one bad plugin must not hide the others
             errors[d] = str(e)
-    return manifests, errors
+    ordered = sorted(manifests.values(), key=lambda m: (m.get("order", 100), m["id"]))
+    return {m["id"]: m for m in ordered}, errors
+
+
+def icon_data_uri(pid):
+    """The plugin's icon as a data: URI, so the Web UI needs no per-agent image path."""
+    import base64
+    path = os.path.join(PLUGIN_ROOT, pid, "icon.png")
+    if not os.path.isfile(path):
+        return None
+    with open(path, "rb") as f:
+        return "data:image/png;base64," + base64.b64encode(f.read()).decode("ascii")
 
 
 def _load():
