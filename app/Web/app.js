@@ -707,6 +707,7 @@ ${histHTML(s)}`;
     closeMenu();
     const job = (S.job = { item, dst, mode, title: dispTitle(item), steps: {}, log: [], status: 'running', result: null, error: null, bg: false, fellBack: null });
     logLine(job, 'd', `开始转交 · ${NAME[item.source]} → ${NAME[dst]} · ${mode === 'native' ? '原生写入' : '注入上下文'}`);
+    if (dst === 'antigravity') logLine(job, 'y', '提示:Antigravity 必须先退出,否则写入会被拒绝');
     renderOverlay();
     if (S.view === 'reader') renderSide();
     const args = ['handoff', item.source, item.session_id, dst, '--mode', mode, '--events'];
@@ -849,7 +850,7 @@ ${body}<div class="rf">${foot}</div></div></div>`;
     if (ctx) {
       for (const a of WRITABLE) {
         if (a === ctx.source) continue;
-        add('操作', { label: `转交到 ${NAME[a]}`, sub: a === 'antigravity' ? '注入上下文 · 新会话' : '原生写入 · 可 resume', kw: `转交 handoff ${ALIAS[a]} 原生 native`, icon: ic('swap'), kbd: ['↵'], run: (alt) => startHandoff(ctx, a, alt ? 'inject' : 'native', '') });
+        add('操作', { label: `转交到 ${NAME[a]}`, sub: a === 'antigravity' ? '注入上下文 · 需先退出 Antigravity' : '原生写入 · 可 resume', kw: `转交 handoff ${ALIAS[a]} 原生 native`, icon: ic('swap'), kbd: ['↵'], run: (alt) => startHandoff(ctx, a, alt ? 'inject' : 'native', '') });
         if (toks.length) add('操作', { label: `转交到 ${NAME[a]}`, sub: '注入上下文', kw: `转交 handoff ${ALIAS[a]} 注入 inject 上下文`, icon: ic('swap'), kbd: ['⌥', '↵'], run: () => startHandoff(ctx, a, 'inject', '') });
       }
       add('操作', { label: ctx.archived ? '取消归档这个会话' : '归档这个会话', kw: 'archive 归档', icon: ic(ctx.archived ? 'unarch' : 'arch'), kbd: ['⌘', 'E'], run: () => toggleArchive(ctx) });
@@ -976,7 +977,7 @@ ${body}<div class="rf">${foot}</div></div></div>`;
     for (const a of AGENTS) {
       if (a === s.source) continue;
       const w = WRITABLE.includes(a);
-      items.push({ label: NAME[a], icon: av(a), n: !w ? '只读' : a === 'antigravity' ? '注入上下文' : '原生写入', disabled: !w, run: () => startHandoff(s, a, 'native', '') });
+      items.push({ label: NAME[a], icon: av(a), n: !w ? '只读' : a === 'antigravity' ? '注入 · 需先退出' : '原生写入', disabled: !w, run: () => startHandoff(s, a, 'native', '') });
     }
     items.push({ label: '以注入上下文转交…', icon: ic('swap'), run: () => openPalette({ ctx: s, q: '注入' }) });
     items.push('-');
@@ -1182,7 +1183,7 @@ ${body}<div class="rf">${foot}</div></div></div>`;
   function dockHTML(s) {
     return '<div class="lbl"><b>拖到这里转交</b>松开即新建会话</div>' + AGENTS.map((a) => {
       const off = a === s.source || !WRITABLE.includes(a);
-      const sub = a === s.source ? '当前来源' : !WRITABLE.includes(a) ? '只读来源' : a === 'antigravity' ? '<span class="h1">注入上下文</span><span class="h2">松开以新建会话</span>' : '<span class="h1">原生写入</span><span class="h2">松开以原生写入</span>';
+      const sub = a === s.source ? '当前来源' : !WRITABLE.includes(a) ? '只读来源' : a === 'antigravity' ? '<span class="h1">注入 · 需先退出</span><span class="h2">已退出则松开转交</span>' : '<span class="h1">原生写入</span><span class="h2">松开以原生写入</span>';
       return `<div class="slot${off ? ' off' : ''}" data-a="${a}" style="--hc:${COLOR[a]}">${av(a)}<div><b>${esc(NAME[a])}</b><small>${sub}</small></div></div>`;
     }).join('') + '<div class="or">或 <span class="kb">⌘T</span></div>';
   }
