@@ -9,7 +9,7 @@ Each agent keeps its sessions in its own private storage, so switching agents me
 ## How it works
 
 - `engine/` — stdlib-only Python package. `engine/uir.py` defines the Unified Intermediate Representation (UIR). Each agent has a read adapter (`engine/adapters/`) and, where possible, a native writer (`engine/writers/`). Antigravity is read-only because its session payloads are schema-less protobuf.
-- `app/` — SwiftUI shell built with SwiftPM (macOS 13+, no Xcode project). It calls the Python CLI through a subprocess and talks JSON.
+- `app/` — native macOS shell built with SwiftPM (macOS 13+, no Xcode project). The interface is plain HTML/CSS/JS in `app/Web/`, rendered in a `WKWebView`; Swift provides the window and calls the Python CLI through a subprocess, talking JSON.
 
 Archiving is stored in Agent Sync's own SQLite metadata DB and never modifies the source agent's data. Handoff first tries a native write; if that fails it falls back to creating a new session with the old conversation injected as context. Before writing, Agent Sync takes an online backup of the target database and keeps only the two most recent backups per agent.
 
@@ -28,7 +28,8 @@ Build the app:
 
 ```bash
 ./build_app.sh        # builds build/AgentSync.app
-cd app && swift build # development build of the Swift app only
+cd app && swift build # development build of the Swift shell only
+python3 tools/dev_server.py   # run the UI in a browser at http://127.0.0.1:8765 against your real sessions
 ```
 
 Tests write real sessions into the local agents' stores and clean up afterwards; run them only if all agents are installed with history:
@@ -42,7 +43,7 @@ python3 -m unittest engine.tests.test_handoff
 - macOS 13+
 - Python 3.11+
 - `zstd` on PATH (used by the DSH adapter)
-- Swift 6 / SwiftPM for building the app
+- Swift 6 / SwiftPM for building the app (Command Line Tools are enough; Xcode is not required)
 
 ## License
 

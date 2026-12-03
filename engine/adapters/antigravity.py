@@ -5,7 +5,7 @@ step_type: 14 user input, 15 model turn, 132 tool result, 101 system notice (ign
 """
 import datetime, json, os, sqlite3
 from urllib.parse import unquote
-from ..uir import Session, SessionMeta, Message, Block, ToolCall
+from ..uir import Session, SessionMeta, Message, Block, ToolCall, make_excerpt
 
 BASE = os.path.expanduser("~/.gemini/antigravity")
 SUMMARY_DB = os.path.join(BASE, "conversation_summaries.db")
@@ -110,13 +110,20 @@ def _cwd(ws):
 
 
 def _user_turns(path, fallback):
+    """(user turn count, first user text) from one conversation DB."""
     try:
         c = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
         n = c.execute("select count(*) from steps where step_type=14").fetchone()[0]
+        first = ""
+        for (pl,) in c.execute("select step_payload from steps where step_type=14 order by idx limit 3"):
+            if isinstance(pl, (bytes, bytearray)):
+                first = _text(_get(pl, 19, 2) or b"") or ""
+                if first.strip():
+                    break
         c.close()
-        return n
+        return n, first
     except Exception:
-        return fallback
+        return fallback, ""
 
 
 def list_sessions(limit: int = 1000):
@@ -128,7 +135,10 @@ def list_sessions(limit: int = 1000):
         path = os.path.join(CONV_DIR, cid + ".db")
         if not os.path.exists(path):
             continue
-        out.append(SessionMeta("antigravity", cid, title or preview or "", _cwd(ws), None, _iso_ms(mod), None, _user_turns(path, n), path))
+        turns, first = _user_turns(path, n)
+        m = SessionMeta("antigravity", cid, title or preview or "", _cwd(ws), None, _iso_ms(mod), None, turns, path)
+        m.excerpt = make_excerpt(first or preview or "")
+        out.append(m)
     c.close()
     return out
 

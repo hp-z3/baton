@@ -1,5 +1,9 @@
-"""CLI: python -m engine.cli list|show|archive|handoff ... (JSON output)."""
-import argparse, json, sys
+"""CLI: python -m engine.cli list|show|archive|history|handoff ... (JSON output on stdout).
+
+`handoff --events` additionally writes progress events to stderr, one per line, prefixed with
+"@@EVENT " so callers can tell them apart from Python warnings or tracebacks.
+"""
+import argparse, json, os, sys, time
 from dataclasses import asdict
 from . import store
 from .adapters import opencode, dsh, workbuddy, antigravity
@@ -30,11 +34,34 @@ def cmd_list(a):
     print(json.dumps(out, ensure_ascii=False))
 
 
-def _slim(d, max_text=4000, max_reasoning=1500):
-    """Trim a session dict to what the UI actually renders (the app shows at most this much per block).
+# ---------- show ----------
 
-    Tool arguments/outputs and per-block extras are dropped; the UI only reads tool name and status.
-    """
+_ARG_KEYS = ("command", "cmd", "CommandLine", "commandLine", "filePath", "file_path", "path", "AbsolutePath",
+             "TargetFile", "pattern", "query", "Query", "url", "Url", "description")
+
+
+def _clip(s, n=200):
+    s = " ".join(str(s).split())
+    return s if len(s) <= n else s[:n].rstrip() + "…"
+
+
+def _arg_summary(args):
+    """One readable line for a tool call: the command / path / query it was about."""
+    if not isinstance(args, dict):
+        return _clip(args) if args else ""
+    for k in _ARG_KEYS:
+        v = args.get(k)
+        if isinstance(v, str) and v.strip():
+            return _clip(v)
+    for v in args.values():
+        if isinstance(v, str) and v.strip():
+            return _clip(v)
+    return _clip(json.dumps(args, ensure_ascii=False)) if args else ""
+
+
+def _slim(d, max_text=4000, max_reasoning=1500, max_output=1500):
+    """Trim a session dict to what the UI renders: long text is cut, tool calls keep a one-line argument
+    summary, duration and an output preview, and file attachments keep only their name/mime."""
     for m in d["messages"]:
         for b in m["blocks"]:
             if b["kind"] == "reasoning":
@@ -43,8 +70,12 @@ def _slim(d, max_text=4000, max_reasoning=1500):
                 b["text"] = b["text"][:max_text]
             t = b.get("tool")
             if t:
-                b["tool"] = {"name": t["name"], "status": t["status"]}
-            b["extra"] = {}
+                s, e = t.get("start_ms"), t.get("end_ms")
+                dur = e - s if isinstance(s, int) and isinstance(e, int) and 0 <= e - s < 86_400_000 else None
+                b["tool"] = {"name": t["name"], "status": t["status"], "args": _arg_summary(t.get("arguments")),
+                             "duration_ms": dur, "output": (t.get("output") or "")[:max_output]}
+            ex = b.get("extra") or {}
+            b["extra"] = {k: ex[k] for k in ("filename", "mime") if ex.get(k)} if b["kind"] == "file" else {}
     return d
 
 
@@ -61,22 +92,108 @@ def cmd_archive(a):
     print(json.dumps({"ok": True}))
 
 
+def cmd_history(a):
+    print(json.dumps(store.handoffs(), ensure_ascii=False))
+
+
+# ---------- handoff ----------
+
+def _stats(sess):
+    blocks = [b for m in sess.messages for b in m.blocks]
+    tools = [b.tool for b in blocks if b.kind == "tool" and b.tool]
+    return {"users": sum(1 for m in sess.messages if m.role == "user"), "messages": len(sess.messages),
+            "tools": len(tools), "tool_outputs": sum(1 for t in tools if t.output),
+            "reasoning": sum(1 for b in blocks if b.kind == "reasoning"), "files": sum(1 for b in blocks if b.kind == "file")}
+
+
+class _Events:
+    def __init__(self, on):
+        self.on = on
+        self.t0 = {}
+
+    def __call__(self, step, status, **detail):
+        if status == "running":
+            self.t0[step] = time.time()
+        elif step in self.t0:
+            detail["ms"] = int((time.time() - self.t0.pop(step)) * 1000)
+        if self.on:
+            sys.stderr.write("@@EVENT " + json.dumps({"step": step, "status": status, **detail}, ensure_ascii=False) + "\n")
+            sys.stderr.flush()
+
+
+def _fail(msg, code=1):
+    print(json.dumps({"ok": False, "error": msg}, ensure_ascii=False))
+    sys.exit(code)
+
+
 def cmd_handoff(a):
-    sess = ADAPTERS[a.src].load(a.id)
     writers = _writers()
-    mode, note, res = a.mode, "", None
     if a.dst not in writers:
-        print(json.dumps({"ok": False, "error": (f"{a.dst} is a read-only source (export only); choose another target" if a.dst == "antigravity" else f"writer for {a.dst} not implemented")}))
-        sys.exit(2)
-    if mode == "native":
+        _fail(f"{a.dst} is a read-only source (export only); choose another target" if a.dst == "antigravity"
+              else f"writer for {a.dst} not implemented", 2)
+    if a.dst == a.src:
+        _fail("source and target are the same agent", 2)
+    ev = _Events(a.events)
+    w = writers[a.dst]
+
+    ev("read", "running")
+    try:
+        sess = ADAPTERS[a.src].load(a.id)
+    except Exception as e:
+        ev("read", "error", message=str(e))
+        _fail(f"cannot read {a.src} session: {e}")
+    src_stats = _stats(sess)
+    ev("read", "done", **src_stats)
+
+    # Back up the target store up front (writers' own backup is then skipped) so progress is reportable.
+    backup = None
+    bk_fn = getattr(w, "backup", None) or getattr(w, "backup_db", None)
+    if bk_fn:
+        ev("backup", "running")
         try:
-            res = writers[a.dst].write(sess, mode="native", cwd=a.cwd, title_prefix=f"[from {a.src}] ")
+            backup = bk_fn()
+        except Exception as e:
+            ev("backup", "error", message=str(e))
+            _fail(f"backup failed, nothing was written: {e}")
+        ev("backup", "done", path=backup, bytes=os.path.getsize(backup) if backup and os.path.exists(backup) else None)
+    else:
+        ev("backup", "skipped", reason="DSH 只新建会话目录,不覆盖已有数据")
+
+    mode, note, res = a.mode, "", None
+    prefix = f"[from {a.src}] "
+    if mode == "native":
+        ev("write", "running", mode="native")
+        try:
+            res = w.write(sess, mode="native", cwd=a.cwd, make_backup=False, title_prefix=prefix)
+            ev("write", "done", mode="native", id=res["id"])
         except Exception as e:  # fall back to context injection
             mode, note = "inject", f"native failed: {e}"
+            ev("write", "error", mode="native", message=str(e))
     if res is None:
-        res = writers[a.dst].write(sess, mode="inject", cwd=a.cwd, title_prefix=f"[from {a.src}] ")
+        ev("write", "running", mode="inject")
+        try:
+            res = w.write(sess, mode="inject", cwd=a.cwd, make_backup=False, title_prefix=prefix)
+            ev("write", "done", mode="inject", id=res["id"])
+        except Exception as e:
+            ev("write", "error", mode="inject", message=str(e))
+            _fail(f"write failed ({note + '; ' if note else ''}inject failed: {e})")
+    res["backup"] = backup
     store.add_handoff(a.src, a.id, a.dst, res["id"], mode, note)
-    print(json.dumps({"ok": True, "mode": mode, "note": note, **res}, ensure_ascii=False))
+
+    # Read the new session back through the target's own adapter and compare what survived.
+    ev("verify", "running")
+    try:
+        dst_stats = _stats(ADAPTERS[a.dst].load(res["id"]))
+        if mode == "native":
+            ok = dst_stats["users"] == src_stats["users"] and dst_stats["tools"] == src_stats["tools"]
+        else:
+            ok = dst_stats["users"] == 1
+        verify = {"ok": ok, "src": src_stats, "dst": dst_stats}
+        ev("verify", "done" if ok else "warn", **verify)
+    except Exception as e:
+        verify = {"ok": False, "error": str(e)}
+        ev("verify", "warn", message=str(e))
+    print(json.dumps({"ok": True, "mode": mode, "note": note, **res, "verify": verify}, ensure_ascii=False))
 
 
 def main():
@@ -85,7 +202,11 @@ def main():
     l = sp.add_parser("list"); l.add_argument("--agent"); l.add_argument("--limit", type=int, default=500); l.add_argument("--archived", choices=["0", "1"]); l.set_defaults(f=cmd_list)
     s = sp.add_parser("show"); s.add_argument("agent"); s.add_argument("id"); s.add_argument("--full", action="store_true"); s.set_defaults(f=cmd_show)
     r = sp.add_parser("archive"); r.add_argument("agent"); r.add_argument("id"); r.add_argument("flag", choices=["0", "1"]); r.set_defaults(f=cmd_archive)
-    h = sp.add_parser("handoff"); h.add_argument("src"); h.add_argument("id"); h.add_argument("dst"); h.add_argument("--mode", choices=["native", "inject"], default="native"); h.add_argument("--cwd"); h.set_defaults(f=cmd_handoff)
+    sp.add_parser("history").set_defaults(f=cmd_history)
+    h = sp.add_parser("handoff"); h.add_argument("src"); h.add_argument("id"); h.add_argument("dst")
+    h.add_argument("--mode", choices=["native", "inject"], default="native"); h.add_argument("--cwd")
+    h.add_argument("--events", action="store_true", help="write progress events to stderr as '@@EVENT <json>' lines")
+    h.set_defaults(f=cmd_handoff)
     a = p.parse_args(); a.f(a)
 
 

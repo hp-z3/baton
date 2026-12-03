@@ -1,7 +1,7 @@
 """opencode adapter (v2 schema: session_v2 + session_message). Read-only.
 Falls back to legacy v1 tables (session/message/part) for sessions not present in v2."""
 import json, os, sqlite3
-from ..uir import Session, SessionMeta, Message, Block, ToolCall
+from ..uir import Session, SessionMeta, Message, Block, ToolCall, make_excerpt
 
 DB = os.path.expanduser("~/.local/share/opencode/opencode.db")
 
@@ -29,11 +29,15 @@ def list_sessions(limit: int = 1000):
     out, seen = [], set()
     for r in c.execute(
         "select s.id,s.title,s.directory,s.time_created,s.time_updated,s.time_archived,"
-        "(select count(*) from session_message m where m.session_id=s.id and m.type='user') n "
+        "(select count(*) from session_message m where m.session_id=s.id and m.type='user') n,"
+        "(select json_extract(m.data,'$.text') from session_message m where m.session_id=s.id and m.type='user' "
+        " order by m.seq limit 1) first_text "
         "from session_v2 s where s.parent_id is null order by s.time_updated desc limit ?", (limit,)):
         seen.add(r["id"])
-        out.append(SessionMeta("opencode", r["id"], r["title"] or "", r["directory"], r["time_created"],
-                               r["time_updated"], r["time_archived"] is not None, r["n"], DB))
+        m = SessionMeta("opencode", r["id"], r["title"] or "", r["directory"], r["time_created"],
+                        r["time_updated"], r["time_archived"] is not None, r["n"], DB)
+        m.excerpt = make_excerpt(r["first_text"] or "")
+        out.append(m)
     for r in c.execute(
         "select s.id,s.title,s.directory,s.time_created,s.time_updated,s.time_archived,"
         "(select count(*) from message m where m.session_id=s.id and json_extract(m.data,'$.role')='user') n "

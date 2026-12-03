@@ -31,3 +31,13 @@ def add_handoff(src, src_id, dst, dst_id, mode, note=""):
     c.execute("insert into handoff(src,src_id,dst,dst_id,mode,ts,note) values(?,?,?,?,?,?,?)",
               (src, src_id, dst, dst_id, mode, int(time.time() * 1000), note))
     c.commit(); c.close()
+
+
+def handoffs():
+    """Handoff log, newest first."""
+    c = conn()
+    cols = ("id", "src", "src_id", "dst", "dst_id", "mode", "ts", "note")
+    rows = [dict(zip(cols, r)) for r in c.execute(
+        "select id,src,src_id,dst,dst_id,mode,ts,note from handoff order by ts desc, id desc")]
+    c.close()
+    return rows

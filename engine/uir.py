@@ -47,6 +47,13 @@ class SessionMeta:
     native_archived: Optional[bool] = None  # None = agent has no native archive
     message_count: int = 0
     path: str = ""  # native storage locator
+    excerpt: str = ""  # first real user message, whitespace-collapsed (list view preview)
+
+
+def make_excerpt(text: str, limit: int = 160) -> str:
+    """Collapse whitespace and cut to `limit` chars for list previews."""
+    s = " ".join((text or "").split())
+    return s if len(s) <= limit else s[:limit].rstrip() + "…"
 
 
 @dataclass

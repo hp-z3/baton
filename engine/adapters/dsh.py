@@ -1,6 +1,6 @@
 """DSH adapter: ~/.dsh/sessions/--<cwd>--/session-<id>/session.v4.jsonl.zstd (read-only)."""
 import glob, json, os, subprocess
-from ..uir import Session, SessionMeta, Message, Block, ToolCall
+from ..uir import Session, SessionMeta, Message, Block, ToolCall, make_excerpt
 
 ROOT = os.path.expanduser("~/.dsh/sessions")
 
@@ -52,25 +52,52 @@ def native_archived_ids():
         return set()
 
 
+def _session_title(title_events, first_user):
+    """Prefer the latest user-renamed or LLM-generated title. DSH's "fallback" titles are only the
+    first prompt cut short (sometimes raw template text), so the first real user message beats them."""
+    for t in reversed(title_events):
+        title = (t.get("title") or "").strip()
+        kind = (t.get("source") or {}).get("kind")
+        # dsh_writer stores the handoff title ("[from <src>] …") as a fallback title; keep it.
+        if title and (kind in ("user", "provider") or title.startswith("[from ")):
+            return title
+    return first_user.strip()[:60]
+
+
+def _is_user_msg(e):
+    return e.get("type") == "user/message" and (((e.get("data") or {}).get("source") or {}).get("kind") == "user")
+
+
 def list_sessions(limit: int = 1000):
     arch = native_archived_ids()
     res = []
     for p in _all_files():
+        # Decompress once and json-parse only the lines the list needs (most lines are stream chunks).
+        lines = subprocess.run(["zstd", "-dc", p], capture_output=True).stdout.decode("utf8", "replace").splitlines()
         try:
-            head = next(_events(p))
-        except StopIteration:
+            head = json.loads(lines[0])
+        except Exception:
             continue
-        st = os.stat(p)
-        title = ""
-        n = 0
-        for e in _events(p):
-            if e.get("type") == "user/message" and (e["data"].get("source") or {}).get("kind") == "user":
+        n, first, titles = 0, "", []
+        for l in lines[1:]:
+            k = l[:80]
+            if '"user/message"' not in k and '"session/title"' not in k:
+                continue
+            try:
+                e = json.loads(l)
+            except Exception:
+                continue
+            if _is_user_msg(e):
                 n += 1
-                if not title:
-                    title = _text(e["data"].get("content", []))[:60]
+                if not first:
+                    first = _text(e["data"].get("content", []))
+            elif e.get("type") == "session/title":
+                titles.append(e.get("data") or {})
         sid_ = head.get("id", "")
-        res.append(SessionMeta("dsh", sid_, title, head.get("cwd", ""), head.get("createdAt"),
-                               int(st.st_mtime * 1000), sid_ in arch, n, p))
+        m = SessionMeta("dsh", sid_, _session_title(titles, first), head.get("cwd", ""), head.get("createdAt"),
+                        int(os.stat(p).st_mtime * 1000), sid_ in arch, n, p)
+        m.excerpt = make_excerpt(first)
+        res.append(m)
     res.sort(key=lambda m: m.updated_ms or 0, reverse=True)
     return res[:limit]
 
@@ -90,16 +117,18 @@ def load(session_id: str) -> Session:
     head = evs[0]
     meta = SessionMeta("dsh", head.get("id", session_id), "", head.get("cwd", ""), head.get("createdAt"),
                        int(os.stat(p).st_mtime * 1000), None, 0, p)
-    msgs, calls = [], {}
+    msgs, calls, titles, first = [], {}, [], ""
     for e in evs:
         t, d = e.get("type"), e.get("data") or {}
-        if t == "user/message":
+        if t == "session/title":
+            titles.append(d)
+        elif t == "user/message":
             if (d.get("source") or {}).get("kind") != "user":
                 continue
             txt = _text(d.get("content", []))
             if txt:
                 msgs.append(Message("user", [Block("text", txt)], e.get("time"), raw_id=d.get("id")))
-                meta.title = meta.title or txt[:60]
+                first = first or txt
         elif t == "assistant/message":
             m = d.get("message", {})
             src = m.get("source") or {}
@@ -130,5 +159,7 @@ def load(session_id: str) -> Session:
                 is_err = any(isinstance(c, dict) and c.get("isError") for c in m.get("content", []))
                 tc.status = "error" if is_err else "completed"
                 tc.end_ms = e.get("time")
+    meta.title = _session_title(titles, first)
+    meta.excerpt = make_excerpt(first)
     meta.message_count = len(msgs)
     return Session(meta, msgs)

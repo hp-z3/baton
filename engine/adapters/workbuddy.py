@@ -1,6 +1,6 @@
 """WorkBuddy adapter: ~/.workbuddy/projects/<cwd>/<id>.jsonl (read-only)."""
 import glob, json, os, re
-from ..uir import Session, SessionMeta, Message, Block, ToolCall
+from ..uir import Session, SessionMeta, Message, Block, ToolCall, make_excerpt
 
 ROOT = os.path.expanduser("~/.workbuddy/projects")
 DB = os.path.expanduser("~/.workbuddy/workbuddy.db")
@@ -56,7 +56,7 @@ def list_sessions(limit: int = 1000):
     files.sort(key=os.path.getmtime, reverse=True)
     for p in files[:limit]:
         sid = os.path.basename(p)[:-6]
-        title, cwd, created, n = "", "", None, 0
+        title, cwd, created, n, first = "", "", None, 0, ""
         for o in _lines(p):
             t = o.get("type")
             if t == "ai-title" and not title:
@@ -65,15 +65,20 @@ def list_sessions(limit: int = 1000):
                 cwd = o["cwd"]
             if created is None and o.get("timestamp"):
                 created = o["timestamp"]
-            if t == "message" and o.get("role") == "user" and _user_text(o.get("content", [])):
-                n += 1
+            if t == "message" and o.get("role") == "user":
+                txt = _user_text(o.get("content", []))
+                if txt:
+                    n += 1
+                    first = first or txt
         row = db.get(sid)
         if row and row[2]:  # deleted in WorkBuddy itself
             continue
         if row and row[0]:
             title = row[0]
-        res.append(SessionMeta("workbuddy", sid, title, cwd, created, int(os.path.getmtime(p) * 1000),
-                               (row[1] == "archived") if row else None, n, p))
+        m = SessionMeta("workbuddy", sid, title, cwd, created, int(os.path.getmtime(p) * 1000),
+                        (row[1] == "archived") if row else None, n, p)
+        m.excerpt = make_excerpt(first)
+        res.append(m)
     return res
 
 
