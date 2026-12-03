@@ -41,3 +41,22 @@ def handoffs():
         "select id,src,src_id,dst,dst_id,mode,ts,note from handoff order by ts desc, id desc")]
     c.close()
     return rows
+
+
+def plugin_settings():
+    """{plugin id: enabled} for the plugins the user has explicitly chosen. Empty before the first choice.
+    Reading never writes: the plugin table is created by the first set_plugin()."""
+    c = conn()
+    try:
+        if not c.execute("select 1 from sqlite_master where type='table' and name='plugin'").fetchone():
+            return {}
+        return {r[0]: bool(r[1]) for r in c.execute("select id, enabled from plugin")}
+    finally:
+        c.close()
+
+
+def set_plugin(pid, flag: bool):
+    c = conn()
+    c.execute("create table if not exists plugin(id text primary key, enabled int, ts int)")
+    c.execute("insert or replace into plugin values(?,?,?)", (pid, int(flag), int(time.time() * 1000)))
+    c.commit(); c.close()

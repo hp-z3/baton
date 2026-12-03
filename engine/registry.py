@@ -5,11 +5,15 @@ A plugin is a directory under engine/plugins/<id>/ with:
   adapter.py    required: available(), list_sessions(limit), load(session_id)
   writer.py     required when "writable" is true: write(...), delete(...), optional backup()
 
-Manifests are read eagerly (cheap, JSON only). Modules are imported on first use, so a plugin that is
-not used never has its code run or its data directory read. A broken plugin is reported in errors()
+Manifests are read eagerly (cheap, JSON only). Modules are imported on first use. Importing an adapter
+only defines path constants; session data is read only for enabled plugins.
+
+Enabled state lives in the store. A plugin the user has not chosen yet is enabled when its agent is
+installed (adapter.available()), so the first run starts from the detected agents. A broken plugin is reported in errors()
 and skipped; it does not stop the other plugins from loading.
 """
 import importlib, json, os
+from . import store
 
 API = 1
 PLUGIN_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plugins")
@@ -77,3 +81,23 @@ def writer(pid):
     if not m or not m["writable"]:
         raise KeyError(f"writer for {pid} not implemented")
     return importlib.import_module(f"engine.plugins.{pid}.writer")
+
+
+def settings():
+    """{id: {"enabled": bool, "chosen": bool, "available": bool}} for every discovered plugin.
+    chosen is False while the user has never set that plugin; its enabled value then comes from detection."""
+    chosen = store.plugin_settings()
+    out = {}
+    for pid in manifests():
+        available = adapter(pid).available()
+        on = chosen[pid] if pid in chosen else available
+        out[pid] = {"enabled": on, "chosen": pid in chosen, "available": available}
+    return out
+
+
+def first_run():
+    return not store.plugin_settings()
+
+
+def enabled_ids():
+    return [pid for pid, s in settings().items() if s["enabled"]]

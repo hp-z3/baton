@@ -12,7 +12,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(ROOT, "app", "Web")
-READ_CMDS = {"list", "show", "archive", "history"}
+READ_CMDS = {"list", "show", "archive", "history", "plugins"}
 
 
 def engine_cmd(args):

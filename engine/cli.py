@@ -11,7 +11,7 @@ from . import store, registry
 def cmd_list(a):
     am = store.archived_map()
     out = []
-    for name in registry.manifests():
+    for name in registry.enabled_ids():
         if a.agent and name != a.agent:
             continue
         mod = registry.adapter(name)
@@ -72,7 +72,13 @@ def _slim(d, max_text=4000, max_reasoning=1500, max_output=1500):
     return d
 
 
+def _require_enabled(pid):
+    if pid not in registry.enabled_ids():
+        _fail(f"agent {pid} is not enabled", 2)
+
+
 def cmd_show(a):
+    _require_enabled(a.agent)
     sess = registry.adapter(a.agent).load(a.id)
     if a.full:
         print(sess.to_json())
@@ -87,6 +93,22 @@ def cmd_archive(a):
 
 def cmd_history(a):
     print(json.dumps(store.handoffs(), ensure_ascii=False))
+
+
+def cmd_plugins(a):
+    """`plugins` lists plugins and their state. `plugins set <id> 0|1` enables or disables one plugin.
+    Changing this setting never touches any agent's data."""
+    if a.action == "set":
+        if a.id not in registry.manifests():
+            _fail(f"unknown plugin {a.id}", 2)
+        store.set_plugin(a.id, a.flag == "1")
+        print(json.dumps({"ok": True}))
+        return
+    st = registry.settings()
+    rows = []
+    for pid, m in registry.manifests().items():
+        rows.append({**m, **st[pid]})
+    print(json.dumps({"first_run": registry.first_run(), "plugins": rows, "errors": registry.errors()}, ensure_ascii=False))
 
 
 # ---------- handoff ----------
@@ -125,6 +147,8 @@ def cmd_handoff(a):
         _fail(f"writer for {a.dst} not implemented", 2)
     if a.dst == a.src:
         _fail("source and target are the same agent", 2)
+    _require_enabled(a.src)
+    _require_enabled(a.dst)
     ev = _Events(a.events)
     w = registry.writer(a.dst)
 
@@ -196,6 +220,7 @@ def main():
     s = sp.add_parser("show"); s.add_argument("agent"); s.add_argument("id"); s.add_argument("--full", action="store_true"); s.set_defaults(f=cmd_show)
     r = sp.add_parser("archive"); r.add_argument("agent"); r.add_argument("id"); r.add_argument("flag", choices=["0", "1"]); r.set_defaults(f=cmd_archive)
     sp.add_parser("history").set_defaults(f=cmd_history)
+    pl = sp.add_parser("plugins"); pl.add_argument("action", nargs="?", choices=["set"]); pl.add_argument("id", nargs="?"); pl.add_argument("flag", nargs="?", choices=["0", "1"]); pl.set_defaults(f=cmd_plugins)
     h = sp.add_parser("handoff"); h.add_argument("src"); h.add_argument("id"); h.add_argument("dst")
     h.add_argument("--mode", choices=["native", "inject"], default="native"); h.add_argument("--cwd")
     h.add_argument("--events", action="store_true", help="write progress events to stderr as '@@EVENT <json>' lines")

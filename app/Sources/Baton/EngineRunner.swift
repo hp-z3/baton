@@ -13,7 +13,7 @@ struct EngineRunner {
     let python: String
 
     /// The only commands the web UI may run.
-    static let allowed: Set<String> = ["list", "show", "archive", "history", "handoff"]
+    static let allowed: Set<String> = ["list", "show", "archive", "history", "handoff", "plugins"]
 
     init() {
         let env = ProcessInfo.processInfo.environment
