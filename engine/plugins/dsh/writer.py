@@ -1,6 +1,6 @@
 """Write a UIR Session as a DSH v4 session (session.v4.jsonl.zstd). New session only; never touches existing ones."""
 import json, os, subprocess, time, uuid
-from ..uir import Session, Message, Block
+from ...uir import Session, Message, Block
 
 ROOT = os.path.expanduser("~/.dsh/sessions")
 

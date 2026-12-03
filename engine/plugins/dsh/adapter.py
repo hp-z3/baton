@@ -1,6 +1,6 @@
 """DSH adapter: ~/.dsh/sessions/--<cwd>--/session-<id>/session.v4.jsonl.zstd (read-only)."""
 import glob, json, os, subprocess
-from ..uir import Session, SessionMeta, Message, Block, ToolCall, make_excerpt
+from ...uir import Session, SessionMeta, Message, Block, ToolCall, make_excerpt
 
 ROOT = os.path.expanduser("~/.dsh/sessions")
 

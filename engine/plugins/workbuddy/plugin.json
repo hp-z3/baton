@@ -1,0 +1,10 @@
+{
+  "api": 1,
+  "id": "workbuddy",
+  "name": "WorkBuddy",
+  "color": "#F59E0B",
+  "aliases": ["wb", "workbuddy"],
+  "writable": true,
+  "native": true,
+  "backup": "db"
+}

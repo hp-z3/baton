@@ -5,7 +5,7 @@ step_type: 14 user input, 15 model turn, 132 tool result, 101 system notice (ign
 """
 import datetime, json, os, sqlite3
 from urllib.parse import unquote
-from ..uir import Session, SessionMeta, Message, Block, ToolCall, make_excerpt
+from ...uir import Session, SessionMeta, Message, Block, ToolCall, make_excerpt
 
 BASE = os.path.expanduser("~/.gemini/antigravity")
 SUMMARY_DB = os.path.join(BASE, "conversation_summaries.db")

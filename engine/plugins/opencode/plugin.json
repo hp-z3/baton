@@ -1,0 +1,10 @@
+{
+  "api": 1,
+  "id": "opencode",
+  "name": "OpenCode",
+  "color": "#10B981",
+  "aliases": ["oc", "opencode"],
+  "writable": true,
+  "native": true,
+  "backup": "db"
+}

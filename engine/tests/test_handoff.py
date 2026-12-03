@@ -1,7 +1,8 @@
 """Round-trip handoff tests across all writers. Each test writes real sessions and ALWAYS deletes them afterwards."""
 import itertools, unittest
-from engine.adapters import opencode, dsh, workbuddy
-from engine.writers import opencode_writer, dsh_writer, workbuddy_writer
+from engine.plugins.opencode import adapter as opencode, writer as opencode_writer
+from engine.plugins.dsh import adapter as dsh, writer as dsh_writer
+from engine.plugins.workbuddy import adapter as workbuddy, writer as workbuddy_writer
 
 READ = {"opencode": opencode, "dsh": dsh, "workbuddy": workbuddy}
 WRITE = {"opencode": opencode_writer, "dsh": dsh_writer, "workbuddy": workbuddy_writer}

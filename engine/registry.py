@@ -1,0 +1,79 @@
+"""Agent plugin registry.
+
+A plugin is a directory under engine/plugins/<id>/ with:
+  plugin.json   manifest (see docs/plugin-plan.md for the fields)
+  adapter.py    required: available(), list_sessions(limit), load(session_id)
+  writer.py     required when "writable" is true: write(...), delete(...), optional backup()
+
+Manifests are read eagerly (cheap, JSON only). Modules are imported on first use, so a plugin that is
+not used never has its code run or its data directory read. A broken plugin is reported in errors()
+and skipped; it does not stop the other plugins from loading.
+"""
+import importlib, json, os
+
+API = 1
+PLUGIN_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plugins")
+REQUIRED = ("api", "id", "name", "color", "aliases", "writable", "native", "backup")
+
+_found = None  # (manifests, errors), filled on first use
+
+
+def _validate(dir_name, m):
+    missing = [k for k in REQUIRED if k not in m]
+    if missing:
+        raise ValueError("manifest misses " + ", ".join(missing))
+    if m["api"] != API:
+        raise ValueError(f"api {m['api']} is not supported (engine speaks {API})")
+    if m["id"] != dir_name:
+        raise ValueError(f"id {m['id']!r} does not match directory {dir_name!r}")
+    if m["backup"] not in ("db", "none"):
+        raise ValueError("backup must be 'db' or 'none'")
+    return m
+
+
+def discover(root=PLUGIN_ROOT):
+    """Return (manifests, errors). manifests maps id to manifest, in directory-name order."""
+    manifests, errors = {}, {}
+    for d in sorted(os.listdir(root)):
+        path = os.path.join(root, d)
+        if d.startswith((".", "_")) or not os.path.isdir(path):
+            continue
+        try:
+            with open(os.path.join(path, "plugin.json"), encoding="utf8") as f:
+                m = _validate(d, json.load(f))
+            if not os.path.isfile(os.path.join(path, "adapter.py")):
+                raise ValueError("adapter.py is missing")
+            if m["writable"] and not os.path.isfile(os.path.join(path, "writer.py")):
+                raise ValueError("writable plugin has no writer.py")
+            manifests[m["id"]] = m
+        except Exception as e:  # one bad plugin must not hide the others
+            errors[d] = str(e)
+    return manifests, errors
+
+
+def _load():
+    global _found
+    if _found is None:
+        _found = discover()
+    return _found
+
+
+def manifests():
+    return _load()[0]
+
+
+def errors():
+    return _load()[1]
+
+
+def adapter(pid):
+    if pid not in manifests():
+        raise KeyError(f"unknown agent {pid}")
+    return importlib.import_module(f"engine.plugins.{pid}.adapter")
+
+
+def writer(pid):
+    m = manifests().get(pid)
+    if not m or not m["writable"]:
+        raise KeyError(f"writer for {pid} not implemented")
+    return importlib.import_module(f"engine.plugins.{pid}.writer")

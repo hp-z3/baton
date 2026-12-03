@@ -1,11 +1,11 @@
 """Write a UIR Session as a WorkBuddy session: projects/<cwd>/<id>.jsonl (+rollback) and a row in workbuddy.db.
 Does NOT touch edge-sync-mapping (cloud sync) or the sidebar snapshot cache."""
 import json, os, shutil, sqlite3, time, uuid
-from ..uir import Session, Message, Block
+from ...uir import Session, Message, Block
 
 ROOT = os.path.expanduser("~/.workbuddy/projects")
 DB = os.path.expanduser("~/.workbuddy/workbuddy.db")
-from ..paths import BACKUP_DIR, ensure_data_dir
+from ...paths import BACKUP_DIR, ensure_data_dir
 
 
 def _enc(cwd):
@@ -19,8 +19,8 @@ def _uid7(ms):
     return f"{h[:8]}-{h[8:12]}-7{r[:3]}-{r[3:7]}-{r[7:19]}"
 
 
-def backup_db():
-    from ._backup import prune  # retention applied after the new backup is created
+def backup():
+    from ...backup import prune  # retention applied after the new backup is created
     ensure_data_dir()
     os.makedirs(BACKUP_DIR, exist_ok=True)
     dst = os.path.join(BACKUP_DIR, f"workbuddy-{int(time.time())}.db")
@@ -110,7 +110,7 @@ def write(sess: Session, mode: str = "native", cwd: str = None, make_backup: boo
         with open(os.path.join(d, sid + ".file-rollback.ndjson"), "w") as f:
             f.write(json.dumps({"v": 1, "requestId": req, "commitSeq": 1,
                                 "ca": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(now / 1000))}) + "\n")
-    bk = backup_db() if make_backup else None
+    bk = backup() if make_backup else None
     c = sqlite3.connect(DB, timeout=30)
     c.execute("pragma busy_timeout=30000")
     try:

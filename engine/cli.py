@@ -5,23 +5,16 @@
 """
 import argparse, json, os, sys, time
 from dataclasses import asdict
-from . import store
-from .adapters import opencode, dsh, workbuddy, antigravity
-
-ADAPTERS = {"opencode": opencode, "dsh": dsh, "workbuddy": workbuddy, "antigravity": antigravity}
-
-
-def _writers():
-    from .writers import opencode_writer, dsh_writer, workbuddy_writer, antigravity_writer
-    return {"opencode": opencode_writer, "dsh": dsh_writer, "workbuddy": workbuddy_writer, "antigravity": antigravity_writer}
+from . import store, registry
 
 
 def cmd_list(a):
     am = store.archived_map()
     out = []
-    for name, mod in ADAPTERS.items():
+    for name in registry.manifests():
         if a.agent and name != a.agent:
             continue
+        mod = registry.adapter(name)
         if not mod.available():
             continue
         for m in mod.list_sessions(a.limit):
@@ -80,7 +73,7 @@ def _slim(d, max_text=4000, max_reasoning=1500, max_output=1500):
 
 
 def cmd_show(a):
-    sess = ADAPTERS[a.agent].load(a.id)
+    sess = registry.adapter(a.agent).load(a.id)
     if a.full:
         print(sess.to_json())
     else:
@@ -127,17 +120,17 @@ def _fail(msg, code=1):
 
 
 def cmd_handoff(a):
-    writers = _writers()
-    if a.dst not in writers:
+    m = registry.manifests().get(a.dst)
+    if not m or not m["writable"]:
         _fail(f"writer for {a.dst} not implemented", 2)
     if a.dst == a.src:
         _fail("source and target are the same agent", 2)
     ev = _Events(a.events)
-    w = writers[a.dst]
+    w = registry.writer(a.dst)
 
     ev("read", "running")
     try:
-        sess = ADAPTERS[a.src].load(a.id)
+        sess = registry.adapter(a.src).load(a.id)
     except Exception as e:
         ev("read", "error", message=str(e))
         _fail(f"cannot read {a.src} session: {e}")
@@ -146,21 +139,20 @@ def cmd_handoff(a):
 
     # Back up the target store up front (writers' own backup is then skipped) so progress is reportable.
     backup = None
-    bk_fn = getattr(w, "backup", None) or getattr(w, "backup_db", None)
-    if bk_fn:
+    if m["backup"] == "db":
         ev("backup", "running")
         try:
-            backup = bk_fn()
+            backup = w.backup()
         except Exception as e:
             ev("backup", "error", message=str(e))
             _fail(f"backup failed, nothing was written: {e}")
         ev("backup", "done", path=backup, bytes=os.path.getsize(backup) if backup and os.path.exists(backup) else None)
     else:
-        ev("backup", "skipped", reason="DeepSeek Harness 只新建会话目录,不覆盖已有数据")
+        ev("backup", "skipped", reason=m.get("no_backup_reason", "该 agent 不需要备份"))
 
     mode, note, res = a.mode, "", None
     prefix = f"[from {a.src}] "
-    if mode == "native" and not getattr(w, "NATIVE", True):
+    if mode == "native" and not m["native"]:
         mode = "inject"
     if mode == "native":
         ev("write", "running", mode="native")
@@ -184,7 +176,7 @@ def cmd_handoff(a):
     # Read the new session back through the target's own adapter and compare what survived.
     ev("verify", "running")
     try:
-        dst_stats = _stats(ADAPTERS[a.dst].load(res["id"]))
+        dst_stats = _stats(registry.adapter(a.dst).load(res["id"]))
         if mode == "native":
             ok = dst_stats["users"] == src_stats["users"] and dst_stats["tools"] == src_stats["tools"]
         else:

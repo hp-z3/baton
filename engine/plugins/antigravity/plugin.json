@@ -1,0 +1,10 @@
+{
+  "api": 1,
+  "id": "antigravity",
+  "name": "Antigravity",
+  "color": "#8B5CF6",
+  "aliases": ["ag", "antigravity", "gemini"],
+  "writable": true,
+  "native": false,
+  "backup": "db"
+}

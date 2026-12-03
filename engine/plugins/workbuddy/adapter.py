@@ -1,6 +1,6 @@
 """WorkBuddy adapter: ~/.workbuddy/projects/<cwd>/<id>.jsonl (read-only)."""
 import glob, json, os, re
-from ..uir import Session, SessionMeta, Message, Block, ToolCall, make_excerpt
+from ...uir import Session, SessionMeta, Message, Block, ToolCall, make_excerpt
 
 ROOT = os.path.expanduser("~/.workbuddy/projects")
 DB = os.path.expanduser("~/.workbuddy/workbuddy.db")

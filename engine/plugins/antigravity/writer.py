@@ -8,14 +8,14 @@ Native write is not supported: the step payloads are protobuf with undocumented 
 raises and the CLI falls back to inject.
 """
 import datetime, json, os, sqlite3, time, uuid
-from ..uir import Session, Message, Block
-from ..paths import BACKUP_DIR, ensure_data_dir
+from ...uir import Session, Message, Block
+from ...paths import BACKUP_DIR, ensure_data_dir
 
 BASE = os.path.expanduser("~/.gemini/antigravity")
 SUMMARY_DB = os.path.join(BASE, "conversation_summaries.db")
 CONV_DIR = os.path.join(BASE, "conversations")
 USER_STEP = 14
-NATIVE = False  # step payloads are undocumented protobuf: only inject mode is written
+# No native mode: step payloads are undocumented protobuf, so plugin.json sets "native": false.
 
 
 def _varint(n):
@@ -102,7 +102,7 @@ def _running():
 
 
 def _index_remove(cid):
-    from ..adapters import antigravity as ag
+    from . import adapter as ag
     if not os.path.exists(INDEX_PB):
         return
     data = open(INDEX_PB, "rb").read()
@@ -112,7 +112,7 @@ def _index_remove(cid):
 
 
 def backup():
-    from ._backup import prune  # retention applied after the new backup is created
+    from ...backup import prune  # retention applied after the new backup is created
     ensure_data_dir()
     os.makedirs(BACKUP_DIR, exist_ok=True)
     dst = os.path.join(BACKUP_DIR, f"antigravity-{int(time.time())}.db")

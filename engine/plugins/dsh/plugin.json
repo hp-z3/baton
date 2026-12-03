@@ -1,0 +1,11 @@
+{
+  "api": 1,
+  "id": "dsh",
+  "name": "DeepSeek Harness",
+  "color": "#2563EB",
+  "aliases": ["dsh", "deepseek", "harness"],
+  "writable": true,
+  "native": true,
+  "backup": "none",
+  "no_backup_reason": "DeepSeek Harness 只新建会话目录,不覆盖已有数据"
+}

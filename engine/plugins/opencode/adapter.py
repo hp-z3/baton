@@ -1,7 +1,7 @@
 """opencode adapter (v2 schema: session_v2 + session_message). Read-only.
 Falls back to legacy v1 tables (session/message/part) for sessions not present in v2."""
 import json, os, sqlite3
-from ..uir import Session, SessionMeta, Message, Block, ToolCall, make_excerpt
+from ...uir import Session, SessionMeta, Message, Block, ToolCall, make_excerpt
 
 DB = os.path.expanduser("~/.local/share/opencode/opencode.db")
 
