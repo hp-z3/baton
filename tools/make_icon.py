@@ -1,122 +1,108 @@
-"""Generate AgentSync app icon (1024px master + .icns) with Pillow + numpy. Run: python3 tools/make_icon.py"""
-import math, os, subprocess, shutil
-import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+"""Generate the Agent Sync app icon ("relay cards": an ink plate, one session card handed over another,
+coral relay arrow) from SVG, rendered by system Chrome through Playwright.
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "App", "Resources")
-os.makedirs(OUT, exist_ok=True)
+    python3 tools/make_icon.py        # needs Google Chrome + `pip install playwright` (no browser download)
 
-S = 4
-N = 1024 * S
-u = S
+Writes:
+  app/Resources/icon_1024.png   1024px master (full detail)
+  app/Resources/AppIcon.icns    full detail for >=64px, a simplified drawing for 16/32px
+  app/Web/img/app.png           64px simplified drawing (title bar, favicon)
+"""
+import math, os, pathlib, shutil, subprocess, tempfile
+from playwright.sync_api import sync_playwright
 
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+RES = ROOT / "app" / "Resources"
+WEB_IMG = ROOT / "app" / "Web" / "img"
 
-def diag_gradient(size, c1, c2):
-    """Exact diagonal gradient, no rotation artefacts."""
-    y, x = np.mgrid[0:size, 0:size].astype(np.float32)
-    t = ((x + y) / (2 * (size - 1)))[..., None]
-    a = np.array(c1, np.float32); b = np.array(c2, np.float32)
-    arr = a + (b - a) * t
-    return Image.fromarray(arr.astype(np.uint8), "RGB").convert("RGBA")
+DEFS = """<defs>
+  <filter id="plateShadow" x="-20%" y="-20%" width="140%" height="140%">
+    <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#3C301E" flood-opacity=".30"/></filter>
+  <filter id="cardShadow" x="-30%" y="-30%" width="160%" height="160%">
+    <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000" flood-opacity=".35"/></filter>
+  <linearGradient id="ink" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2E2B27"/><stop offset="1" stop-color="#161513"/></linearGradient>
+  <linearGradient id="coral" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#EE6A40"/><stop offset="1" stop-color="#D9481F"/></linearGradient>
+  <radialGradient id="glow" cx=".3" cy=".15" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".10"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+</defs>"""
 
-
-def radial_glow(size, cx, cy, radius, strength):
-    y, x = np.mgrid[0:size, 0:size].astype(np.float32)
-    dist = np.sqrt((x - cx) ** 2 + (y - cy) ** 2) / radius
-    a = np.clip(1 - dist, 0, 1) ** 2 * strength
-    arr = np.zeros((size, size, 4), np.uint8)
-    arr[..., :3] = 255
-    arr[..., 3] = (a * 255).astype(np.uint8)
-    return Image.fromarray(arr, "RGBA")
-
-
-def rounded_mask(size, radius):
-    m = Image.new("L", (size, size), 0)
-    ImageDraw.Draw(m).rounded_rectangle([0, 0, size - 1, size - 1], radius=radius, fill=255)
-    return m
+# macOS icon grid: 824px plate centred on the 1024 canvas, corner radius ~185.
+PLATE = """<rect x="100" y="100" width="824" height="824" rx="185" fill="url(#ink)" filter="url(#plateShadow)"/>
+<rect x="100" y="100" width="824" height="824" rx="185" fill="url(#glow)"/>
+<rect x="101.5" y="101.5" width="821" height="821" rx="183.5" fill="none" stroke="#fff" stroke-opacity=".07" stroke-width="3"/>"""
 
 
-art = 824 * S
-off = (N - art) // 2
-mask = rounded_mask(art, 185 * S)
-
-canvas = Image.new("RGBA", (N, N), (0, 0, 0, 0))
-
-# drop shadow
-shadow = Image.new("RGBA", (N, N), (0, 0, 0, 0))
-shadow.paste(Image.new("RGBA", (art, art), (12, 14, 50, 110)), (off, off + 14 * S), mask)
-canvas = Image.alpha_composite(canvas, shadow.filter(ImageFilter.GaussianBlur(20 * S)))
-
-# plate: indigo -> teal, soft top-left glow, all clipped by the rounded mask
-plate = diag_gradient(art, (74, 58, 200), (20, 184, 200))
-plate = Image.alpha_composite(plate, radial_glow(art, art * 0.28, art * 0.18, art * 0.75, 0.30))
-layer = Image.new("RGBA", (N, N), (0, 0, 0, 0))
-layer.paste(plate, (off, off), mask)
-canvas = Image.alpha_composite(canvas, layer)
+def head(x, y, ang_deg, size, color="#DD4E24"):
+    """Filled arrow head with its tip at (x, y), pointing along ang_deg (screen coordinates)."""
+    a = math.radians(ang_deg)
+    bx, by = x - size * math.cos(a), y - size * math.sin(a)
+    px, py = -math.sin(a) * size * .62, math.cos(a) * size * .62
+    return (f'<path d="M{x:.1f} {y:.1f} L{bx + px:.1f} {by + py:.1f} L{bx - px:.1f} {by - py:.1f} Z" '
+            f'fill="{color}" stroke="{color}" stroke-width="10" stroke-linejoin="round"/>')
 
 
-def bubble_layer(x, y, w, h, r, fill, tail_left):
-    """Own layer so alpha is composited properly (ImageDraw would overwrite)."""
-    lay = Image.new("RGBA", (N, N), (0, 0, 0, 0))
-    dd = ImageDraw.Draw(lay)
-    dd.rounded_rectangle([x, y, x + w, y + h], radius=r, fill=fill)
-    tx = x + (r * 1.0 if tail_left else w - r * 1.0)
-    sgn = 1 if tail_left else -1
-    dd.polygon([(tx, y + h - r * 0.6), (tx + sgn * r * 0.95, y + h - r * 0.6), (tx, y + h + r * 0.8)], fill=fill)
-    return lay
+FULL = PLATE + """
+<g transform="rotate(-10 400 430)">
+  <rect x="236" y="300" width="368" height="262" rx="46" fill="#DCD6C9"/>
+  <rect x="280" y="352" width="196" height="24" rx="12" fill="#B9B2A4"/>
+  <rect x="280" y="398" width="262" height="18" rx="9" fill="#C8C1B3"/>
+  <rect x="280" y="434" width="214" height="18" rx="9" fill="#C8C1B3"/>
+</g>
+<g transform="rotate(6 600 610)" filter="url(#cardShadow)">
+  <rect x="396" y="470" width="408" height="292" rx="50" fill="#FFFDF8"/>
+  <rect x="440" y="522" width="16" height="96" rx="8" fill="url(#coral)"/>
+  <rect x="482" y="522" width="236" height="28" rx="14" fill="#1C1B19"/>
+  <rect x="482" y="574" width="270" height="18" rx="9" fill="#CFC9BC"/>
+  <rect x="482" y="608" width="206" height="18" rx="9" fill="#CFC9BC"/>
+  <rect x="616" y="690" width="140" height="34" rx="17" fill="#FCEDE7"/>
+</g>
+<path d="M598 262 C 712 214, 812 284, 812 398" fill="none" stroke="url(#coral)" stroke-width="40" stroke-linecap="round"/>
+""" + head(818, 470, 88, 66)
+
+# 16/32px: same composition, bigger shapes, no text lines, thicker arrow, so it stays legible.
+SMALL = PLATE.replace('filter="url(#plateShadow)"', '') + """
+<g transform="rotate(-10 380 420)">
+  <rect x="196" y="268" width="400" height="290" rx="58" fill="#CFC8BA"/>
+</g>
+<g transform="rotate(6 600 620)">
+  <rect x="374" y="446" width="456" height="330" rx="64" fill="#FFFDF8"/>
+  <rect x="430" y="510" width="34" height="140" rx="17" fill="#E4572E"/>
+  <rect x="500" y="510" width="250" height="52" rx="26" fill="#1C1B19"/>
+</g>
+<path d="M580 236 C 716 176, 838 262, 836 392" fill="none" stroke="#E4572E" stroke-width="76" stroke-linecap="round"/>
+""" + head(842, 494, 89, 104, "#E4572E")
+
+PAGE = """<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent}svg{display:block}</style></head>
+<body><svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 1024 1024">%s%s</svg></body></html>"""
 
 
-# back bubble: translucent; front bubble: solid white with soft shadow
-back = bubble_layer(236 * u, 262 * u, 360 * u, 270 * u, 80 * u, (255, 255, 255, 105), True)
-front = bubble_layer(412 * u, 396 * u, 376 * u, 290 * u, 84 * u, (255, 255, 255, 255), False)
-front_shadow = Image.new("RGBA", (N, N), (0, 0, 0, 0))
-front_shadow.paste((20, 20, 80, 90), (0, 8 * u), front.split()[3])
-front_shadow = front_shadow.filter(ImageFilter.GaussianBlur(14 * u))
-
-canvas = Image.alpha_composite(canvas, back)
-canvas = Image.alpha_composite(canvas, front_shadow)
-canvas = Image.alpha_composite(canvas, front)
-
-# exchange arrows: each arrow is ONE closed polygon (band along the arc + head), so there are no seams
-d = ImageDraw.Draw(canvas)
-cx, cy, R = 600 * u, 548 * u, 86 * u
-col = (64, 72, 205, 255)
-half = 15 * u          # half stroke width
-head_w = 40 * u        # half width of arrow head base
-head_a = 34            # head length in degrees along the arc
+def render(pg, body, px, path, tmp):
+    f = pathlib.Path(tmp).resolve() / f"_{px}_{abs(hash(body)) % 10**8}.html"
+    f.write_text(PAGE % (px, px, DEFS, body), encoding="utf8")
+    pg.set_viewport_size({"width": px, "height": px})
+    pg.goto(f.as_uri())
+    pg.screenshot(path=str(path), omit_background=True)
 
 
-def arrow(a_start, a_end):
-    """Clockwise arrow along the circle from a_start to a_end (degrees, screen coords)."""
-    base_end = a_end - head_a
-    steps = 40
-    outer, inner = [], []
-    for i in range(steps + 1):
-        a = math.radians(a_start + (base_end - a_start) * i / steps)
-        outer.append((cx + (R + half) * math.cos(a), cy + (R + half) * math.sin(a)))
-        inner.append((cx + (R - half) * math.cos(a), cy + (R - half) * math.sin(a)))
-    ab = math.radians(base_end)
-    ah = math.radians(a_end)
-    head_out = (cx + (R + head_w) * math.cos(ab), cy + (R + head_w) * math.sin(ab))
-    head_in = (cx + (R - head_w) * math.cos(ab), cy + (R - head_w) * math.sin(ab))
-    tip = (cx + R * math.cos(ah), cy + R * math.sin(ah))
-    poly = outer + [head_out, tip, head_in] + inner[::-1]
-    d.polygon(poly, fill=col)
+def main():
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="agentsync-icon-"))
+    iconset = tmp / "AppIcon.iconset"
+    iconset.mkdir()
+    # (file name, pixel size); pixel sizes <= 32 use the simplified drawing.
+    entries = [(f"icon_{s}x{s}.png", s) for s in (16, 32, 128, 256, 512)] + \
+              [(f"icon_{s}x{s}@2x.png", s * 2) for s in (16, 32, 128, 256, 512)]
+    with sync_playwright() as p:
+        b = p.chromium.launch(channel="chrome")
+        pg = b.new_page(device_scale_factor=1)
+        for name, px in entries:
+            render(pg, SMALL if px <= 32 else FULL, px, iconset / name, tmp)
+        render(pg, FULL, 1024, RES / "icon_1024.png", tmp)
+        render(pg, SMALL, 64, WEB_IMG / "app.png", tmp)
+        b.close()
+    subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(RES / "AppIcon.icns")], check=True)
+    shutil.rmtree(tmp)
+    for f in (RES / "icon_1024.png", RES / "AppIcon.icns", WEB_IMG / "app.png"):
+        print(f"wrote {f.relative_to(ROOT)} ({f.stat().st_size} bytes)")
 
 
-arrow(200, 335)
-arrow(20, 155)
-
-master = canvas.resize((1024, 1024), Image.LANCZOS)
-master.save(os.path.join(OUT, "icon_1024.png"))
-
-iconset = os.path.join(OUT, "AppIcon.iconset")
-shutil.rmtree(iconset, ignore_errors=True)
-os.makedirs(iconset)
-for base in (16, 32, 128, 256, 512):
-    master.resize((base, base), Image.LANCZOS).save(os.path.join(iconset, f"icon_{base}x{base}.png"))
-    master.resize((base * 2, base * 2), Image.LANCZOS).save(os.path.join(iconset, f"icon_{base}x{base}@2x.png"))
-subprocess.run(["iconutil", "-c", "icns", iconset, "-o", os.path.join(OUT, "AppIcon.icns")], check=True)
-shutil.rmtree(iconset)
-print("icon written")
+if __name__ == "__main__":
+    main()

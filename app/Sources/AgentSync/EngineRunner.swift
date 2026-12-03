@@ -55,7 +55,10 @@ struct EngineRunner {
         let out = Pipe(), err = Pipe()
         p.standardOutput = out
         p.standardError = err
+        let t0 = Date()
         do { try p.run() } catch { throw EngineError(message: "cannot start python (\(python)): \(error.localizedDescription)") }
+        let trace = ProcessInfo.processInfo.environment["AGENTSYNC_TRACE"] == "1"
+        defer { if trace { FileHandle.standardError.write(Data(String(format: "[trace] %@ %.2fs\n", args.prefix(3).joined(separator: " "), Date().timeIntervalSince(t0)).utf8)) } }
 
         // Drain stderr on its own thread so neither pipe can fill up and block the child.
         var other = ""
@@ -85,8 +88,16 @@ struct EngineRunner {
             if !buf.isEmpty { flush(buf) }
             g.leave()
         }
+        // Read-only commands get a hard limit so a wedged child cannot pile up; handoff writes and is never killed.
+        var watchdog: DispatchWorkItem?
+        if cmd != "handoff" {
+            let w = DispatchWorkItem { if p.isRunning { p.terminate() } }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 90, execute: w)
+            watchdog = w
+        }
         let data = out.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
+        watchdog?.cancel()
         g.wait()
         let text = String(data: data, encoding: .utf8) ?? ""
         // handoff reports failures as JSON on stdout with a non-zero exit, so only treat an empty stdout as fatal.

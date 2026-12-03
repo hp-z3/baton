@@ -13,8 +13,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc?.window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         if snapDir != nil {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 90) { // never hang forever
-                FileHandle.standardError.write(Data("self-check timed out waiting for the page\n".utf8)); exit(2)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 90) { [weak self] in // never hang forever
+                let js = "JSON.stringify({status: window.AgentSync && window.AgentSync.state.status, errors: window.AgentSync && window.AgentSync.state.errors, n: window.AgentSync && window.AgentSync.state.sessions.length, href: location.href})"
+                self?.wc?.web.evaluateJavaScript(js) { v, e in
+                    FileHandle.standardError.write(Data("self-check timed out waiting for the page; page state: \(v as? String ?? "unavailable (\(e?.localizedDescription ?? "no page"))")\n".utf8))
+                    exit(2)
+                }
             }
         }
     }

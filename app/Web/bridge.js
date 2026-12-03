@@ -26,10 +26,21 @@
     return r;
   }
 
+  // A stalled engine call must surface as an error, not an endless spinner. Handoffs are exempt:
+  // they write to another app's database and must never be abandoned halfway.
+  function withTimeout(promise, ms, what) {
+    let t;
+    return Promise.race([
+      promise.finally(() => clearTimeout(t)),
+      new Promise((_, rej) => { t = setTimeout(() => rej(new Error(what + ' 超过 ' + Math.round(ms / 1000) + ' 秒没有响应')), ms); }),
+    ]);
+  }
+
   async function engine(args) {
-    if (native) return parse(await wk.postMessage({ op: 'engine', args }));
-    const r = await post('/api/engine', { args });
-    return parse(await r.text());
+    const ms = args[0] === 'list' ? 60000 : 45000;
+    const call = native ? wk.postMessage({ op: 'engine', args })
+      : post('/api/engine', { args }).then((r) => r.text());
+    return parse(await withTimeout(call, ms, '读取' + (args[0] === 'list' && args[2] ? ' ' + args[2] : '')));
   }
 
   async function handoff(args, onEvent) {
