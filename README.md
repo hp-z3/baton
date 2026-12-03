@@ -1,8 +1,16 @@
 # Baton
 
-*Formerly Baton.*
+*Formerly Agent Sync.*
 
 Baton is a macOS tool that aggregates local session history from four AI coding agents — **opencode**, **DSH**, **WorkBuddy**, and **Antigravity** — and hands a session off from one agent to another by writing it into the target agent's native store. The target can then resume the session as if it had created it itself.
+
+![Home view with a drag-to-handoff dock](docs/images/home-drag-handoff.png)
+
+| Focus reader | Handoff in progress |
+| --- | --- |
+| ![Focus reader](docs/images/focus-reader.png) | ![Relay progress](docs/images/relay-progress.png) |
+
+![Command palette (⌘K)](docs/images/command-palette.png)
 
 ## Why
 
