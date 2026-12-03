@@ -575,6 +575,7 @@
     side.innerHTML = `<div><h4>转交给</h4><div class="d">在目标里新建会话,原会话保持不变</div></div><div class="tgl">${tg}</div>
 <div class="mswitch"><button class="${mode === 'native' ? 'on' : ''}" data-act="mode" data-m="native"${noNat ? ' disabled title="' + esc(NAME[S.target]) + ' 只支持注入上下文"' : ''}>原生写入</button><button class="${mode === 'inject' ? 'on' : ''}" data-act="mode" data-m="inject">注入上下文</button></div>
 <div class="mhint">${mode === 'native' ? `转换成 ${esc(NAME[S.target])} 自己的会话格式,打开后可以直接续接。` : noNat ? `${esc(NAME[S.target])} 的会话格式未公开,只能新建一个会话,把原对话整理成一条上下文消息。` : '新建一个会话,把原对话整理成一条上下文消息。兼容性最好,但不保留工具调用结构。'}</div>
+${S.target === 'antigravity' ? '<div class="mwarn">转交前请先退出 Antigravity,写入完成后再重新打开,新会话才会出现在列表里。</div>' : ''}
 ${d ? fidelityHTML(statsOf(d), mode) : ''}${cwdHTML(s)}
 <button class="go" data-act="go"${!d || busy ? ' disabled' : ''}>${ic('swap')}${busy ? '有转交正在进行…' : '转交到 ' + esc(NAME[S.target])}${busy ? '' : '<span class="kb">⌘↵</span>'}</button>
 ${histHTML(s)}`;
