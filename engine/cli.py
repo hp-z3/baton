@@ -12,8 +12,8 @@ ADAPTERS = {"opencode": opencode, "dsh": dsh, "workbuddy": workbuddy, "antigravi
 
 
 def _writers():
-    from .writers import opencode_writer, dsh_writer, workbuddy_writer
-    return {"opencode": opencode_writer, "dsh": dsh_writer, "workbuddy": workbuddy_writer}
+    from .writers import opencode_writer, dsh_writer, workbuddy_writer, antigravity_writer
+    return {"opencode": opencode_writer, "dsh": dsh_writer, "workbuddy": workbuddy_writer, "antigravity": antigravity_writer}
 
 
 def cmd_list(a):
@@ -129,8 +129,7 @@ def _fail(msg, code=1):
 def cmd_handoff(a):
     writers = _writers()
     if a.dst not in writers:
-        _fail(f"{a.dst} is a read-only source (export only); choose another target" if a.dst == "antigravity"
-              else f"writer for {a.dst} not implemented", 2)
+        _fail(f"writer for {a.dst} not implemented", 2)
     if a.dst == a.src:
         _fail("source and target are the same agent", 2)
     ev = _Events(a.events)
@@ -157,10 +156,12 @@ def cmd_handoff(a):
             _fail(f"backup failed, nothing was written: {e}")
         ev("backup", "done", path=backup, bytes=os.path.getsize(backup) if backup and os.path.exists(backup) else None)
     else:
-        ev("backup", "skipped", reason="DSH 只新建会话目录,不覆盖已有数据")
+        ev("backup", "skipped", reason="DeepSeek Harness 只新建会话目录,不覆盖已有数据")
 
     mode, note, res = a.mode, "", None
     prefix = f"[from {a.src}] "
+    if mode == "native" and not getattr(w, "NATIVE", True):
+        mode = "inject"
     if mode == "native":
         ev("write", "running", mode="native")
         try:

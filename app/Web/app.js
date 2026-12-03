@@ -6,8 +6,8 @@
   const md = window.BATON_MD;
 
   const AGENTS = ['opencode', 'dsh', 'workbuddy', 'antigravity'];
-  const WRITABLE = ['opencode', 'dsh', 'workbuddy'];
-  const NAME = { opencode: 'opencode', dsh: 'DSH', workbuddy: 'WorkBuddy', antigravity: 'Antigravity' };
+  const WRITABLE = ['opencode', 'dsh', 'workbuddy', 'antigravity'];
+  const NAME = { opencode: 'OpenCode', dsh: 'DeepSeek Harness', workbuddy: 'WorkBuddy', antigravity: 'Antigravity' };
   const COLOR = { opencode: '#10B981', dsh: '#2563EB', workbuddy: '#F59E0B', antigravity: '#8B5CF6' };
   const ALIAS = { opencode: 'oc opencode', dsh: 'dsh deepseek harness', workbuddy: 'wb workbuddy', antigravity: 'ag antigravity gemini' };
   const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -33,6 +33,8 @@
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ESC[c]);
   const ic = (n, c = '') => `<svg class="ic ${c}"><use href="#i-${n}"/></svg>`;
   const av = (a) => `<img src="img/${esc(a)}.png" alt="" draggable="false">`;
+  const NO_NATIVE = ['antigravity'];
+  const effMode = (dst, mode) => (NO_NATIVE.includes(dst) ? 'inject' : mode);
   const K = (src, id) => src + ':' + id;
   const keyOf = (s) => K(s.source, s.session_id);
   const pad = (n) => String(n).padStart(2, '0');
@@ -230,7 +232,7 @@
     const sub = failed ? '读取失败' : loading ? '读取中…' : !a ? unit : today ? `今天 ${today}` : week ? `本周 ${week}` : unit;
     const on = (S.agent || null) === (a || null);
     const head = a
-      ? `${av(a)}${esc(NAME[a])}${a === 'antigravity' ? '<span class="ro">只读</span>' : ''}`
+      ? `${av(a)}${esc(NAME[a])}`
       : `<span class="all">${ic('stack')}</span>全部`;
     return `<button class="tile${on ? ' on' : ''}" data-act="agent" data-agent="${a || ''}"${failed ? ` title="${esc(S.errors[a])}"` : ''}>
 <div class="top">${head}</div>
@@ -330,7 +332,7 @@
       }
       if (S.agent || S.dir) return emptyHTML('search', '这个筛选下没有会话', '换一个 Agent 或目录试试。', clear);
       if (S.lib === 'archived') return emptyHTML('arch', '还没有归档的会话', '在会话卡片上右键,或打开会话后按 ⌘E 归档。');
-      return emptyHTML('tray', '没有找到本机的 Agent 会话', '确认已安装 opencode、DSH、WorkBuddy 或 Antigravity,并且有历史会话。', '<button class="btn" data-act="reload">重新扫描</button>');
+      return emptyHTML('tray', '没有找到本机的 Agent 会话', '确认已安装 OpenCode、DeepSeek Harness、WorkBuddy 或 Antigravity,并且有历史会话。', '<button class="btn" data-act="reload">重新扫描</button>');
     }
     const render = (buf) => (S.layout === 'list' ? `<div class="rows">${buf.map(rowHTML).join('')}</div>` : `<div class="grid">${buf.map(cardHTML).join('')}</div>`);
     if (S.sort === 'turns') return block('按轮数排序', items.length + ' 个会话', render(items));
@@ -523,8 +525,8 @@
     setActiveTurn(k);
   }
 
-  function fidelityHTML(st) {
-    const nat = S.mode === 'native';
+  function fidelityHTML(st, mode) {
+    const nat = mode === 'native';
     const rows = nat
       ? [['y', '用户与助手消息', st.messages], ['y', '推理过程', st.reasoning], ['y', '工具调用与输出', st.tools], st.files ? ['nn', '图片与附件', '不支持'] : null]
       : [['hh', '合并成 1 条上下文消息', st.messages], ['nn', '推理过程', '不保留'], ['hh', '工具调用转成文本', st.tools], st.files ? ['nn', '图片与附件', '不支持'] : null];
@@ -563,15 +565,17 @@
     const s = S.r.item, d = S.r.d;
     if (!WRITABLE.includes(S.target) || S.target === s.source) S.target = WRITABLE.find((a) => a !== s.source);
     const busy = S.job && S.job.status === 'running';
+    const mode = effMode(S.target, S.mode);
     const tg = AGENTS.filter((a) => a !== s.source).map((a) => {
       if (!WRITABLE.includes(a)) return `<div class="tg off">${av(a)}<div class="c"><b>${esc(NAME[a])}</b><small>只读来源,不能写入</small></div></div>`;
       const n = (S.byAgent[a] || []).length;
-      return `<button class="tg${S.target === a ? ' on' : ''}" data-act="target" data-a="${a}">${av(a)}<div class="c"><b>${esc(NAME[a])}</b><small>${S.mode === 'native' ? '可 resume' : '新会话 + 上下文'} · ${n} 个会话</small></div><span class="rb"></span></button>`;
+      return `<button class="tg${S.target === a ? ' on' : ''}" data-act="target" data-a="${a}">${av(a)}<div class="c"><b>${esc(NAME[a])}</b><small>${effMode(a, S.mode) === 'native' ? '可 resume' : '新会话 + 上下文'} · ${n} 个会话</small></div><span class="rb"></span></button>`;
     }).join('');
+    const noNat = NO_NATIVE.includes(S.target);
     side.innerHTML = `<div><h4>转交给</h4><div class="d">在目标里新建会话,原会话保持不变</div></div><div class="tgl">${tg}</div>
-<div class="mswitch"><button class="${S.mode === 'native' ? 'on' : ''}" data-act="mode" data-m="native">原生写入</button><button class="${S.mode === 'inject' ? 'on' : ''}" data-act="mode" data-m="inject">注入上下文</button></div>
-<div class="mhint">${S.mode === 'native' ? `转换成 ${esc(NAME[S.target])} 自己的会话格式,打开后可以直接续接。` : '新建一个会话,把原对话整理成一条上下文消息。兼容性最好,但不保留工具调用结构。'}</div>
-${d ? fidelityHTML(statsOf(d)) : ''}${cwdHTML(s)}
+<div class="mswitch"><button class="${mode === 'native' ? 'on' : ''}" data-act="mode" data-m="native"${noNat ? ' disabled title="' + esc(NAME[S.target]) + ' 只支持注入上下文"' : ''}>原生写入</button><button class="${mode === 'inject' ? 'on' : ''}" data-act="mode" data-m="inject">注入上下文</button></div>
+<div class="mhint">${mode === 'native' ? `转换成 ${esc(NAME[S.target])} 自己的会话格式,打开后可以直接续接。` : noNat ? `${esc(NAME[S.target])} 的会话格式未公开,只能新建一个会话,把原对话整理成一条上下文消息。` : '新建一个会话,把原对话整理成一条上下文消息。兼容性最好,但不保留工具调用结构。'}</div>
+${d ? fidelityHTML(statsOf(d), mode) : ''}${cwdHTML(s)}
 <button class="go" data-act="go"${!d || busy ? ' disabled' : ''}>${ic('swap')}${busy ? '有转交正在进行…' : '转交到 ' + esc(NAME[S.target])}${busy ? '' : '<span class="kb">⌘↵</span>'}</button>
 ${histHTML(s)}`;
     const inp = $('#cwdin');
@@ -694,8 +698,9 @@ ${histHTML(s)}`;
     if (!job.bg) renderOverlay();
   }
 
-  async function startHandoff(item, dst, mode, cwd) {
+  async function startHandoff(item, dst, rawMode, cwd) {
     if (!item || !WRITABLE.includes(dst) || dst === item.source) return;
+    const mode = effMode(dst, rawMode);
     if (S.job && S.job.status === 'running') { toast('有一个转交正在进行,完成后再试'); return; }
     closePalette();
     closeMenu();
@@ -767,7 +772,9 @@ ${histHTML(s)}`;
       const id = res.id || '', dst = j.dst;
       const cont = dst === 'opencode'
         ? `<span class="v"><span class="mono term">opencode -s ${esc(id)}</span><button class="lnk" data-act="copycmd">${ic('copy', 's')}复制命令</button></span>`
-        : `<span class="v">在 ${esc(NAME[dst])} 的会话列表里打开「[from ${esc(j.item.source)}] …」</span>`;
+        : dst === 'antigravity'
+          ? `<span class="v">新会话已写入 Antigravity,标题以「[from ${esc(j.item.source)}] 」开头</span>`
+          : `<span class="v">在 ${esc(NAME[dst])} 的会话列表里打开「[from ${esc(j.item.source)}] …」</span>`;
       const backup = res.backup
         ? `<span class="v"><span class="mono i3" title="${esc(res.backup)}">${esc(baseName(res.backup))}</span><button class="lnk" data-act="revealbackup">在 Finder 中显示</button></span>`
         : '<span class="v i3">无需备份 · 只新建会话目录,不覆盖已有数据</span>';
@@ -841,7 +848,7 @@ ${body}<div class="rf">${foot}</div></div></div>`;
     if (ctx) {
       for (const a of WRITABLE) {
         if (a === ctx.source) continue;
-        add('操作', { label: `转交到 ${NAME[a]}`, sub: '原生写入 · 可 resume', kw: `转交 handoff ${ALIAS[a]} 原生 native`, icon: ic('swap'), kbd: ['↵'], run: (alt) => startHandoff(ctx, a, alt ? 'inject' : 'native', '') });
+        add('操作', { label: `转交到 ${NAME[a]}`, sub: a === 'antigravity' ? '注入上下文 · 新会话' : '原生写入 · 可 resume', kw: `转交 handoff ${ALIAS[a]} 原生 native`, icon: ic('swap'), kbd: ['↵'], run: (alt) => startHandoff(ctx, a, alt ? 'inject' : 'native', '') });
         if (toks.length) add('操作', { label: `转交到 ${NAME[a]}`, sub: '注入上下文', kw: `转交 handoff ${ALIAS[a]} 注入 inject 上下文`, icon: ic('swap'), kbd: ['⌥', '↵'], run: () => startHandoff(ctx, a, 'inject', '') });
       }
       add('操作', { label: ctx.archived ? '取消归档这个会话' : '归档这个会话', kw: 'archive 归档', icon: ic(ctx.archived ? 'unarch' : 'arch'), kbd: ['⌘', 'E'], run: () => toggleArchive(ctx) });
@@ -968,7 +975,7 @@ ${body}<div class="rf">${foot}</div></div></div>`;
     for (const a of AGENTS) {
       if (a === s.source) continue;
       const w = WRITABLE.includes(a);
-      items.push({ label: NAME[a], icon: av(a), n: w ? '原生写入' : '只读', disabled: !w, run: () => startHandoff(s, a, 'native', '') });
+      items.push({ label: NAME[a], icon: av(a), n: !w ? '只读' : a === 'antigravity' ? '注入上下文' : '原生写入', disabled: !w, run: () => startHandoff(s, a, 'native', '') });
     }
     items.push({ label: '以注入上下文转交…', icon: ic('swap'), run: () => openPalette({ ctx: s, q: '注入' }) });
     items.push('-');
@@ -1039,9 +1046,9 @@ ${body}<div class="rf">${foot}</div></div></div>`;
       ]);
     },
     target: (el) => { S.target = el.dataset.a; renderSide(); },
-    mode: (el) => { S.mode = el.dataset.m; renderSide(); },
+    mode: (el) => { if (!NO_NATIVE.includes(S.target) || el.dataset.m !== 'native') S.mode = el.dataset.m; renderSide(); },
     cwdedit: () => { S.cwdEdit = true; renderSide(); },
-    go: () => S.r && S.r.d && startHandoff(S.r.item, S.target, S.mode, S.cwd),
+    go: () => S.r && S.r.d && startHandoff(S.r.item, S.target, effMode(S.target, S.mode), S.cwd),
     turn: (el) => scrollToTurn(+el.dataset.k),
     think: (el) => { const b = el.nextElementSibling; el.classList.toggle('open'); if (b) b.hidden = !b.hidden; },
     tool: (el) => {
@@ -1174,7 +1181,7 @@ ${body}<div class="rf">${foot}</div></div></div>`;
   function dockHTML(s) {
     return '<div class="lbl"><b>拖到这里转交</b>松开即新建会话</div>' + AGENTS.map((a) => {
       const off = a === s.source || !WRITABLE.includes(a);
-      const sub = a === s.source ? '当前来源' : !WRITABLE.includes(a) ? '只读来源' : '<span class="h1">原生写入</span><span class="h2">松开以原生写入</span>';
+      const sub = a === s.source ? '当前来源' : !WRITABLE.includes(a) ? '只读来源' : a === 'antigravity' ? '<span class="h1">注入上下文</span><span class="h2">松开以新建会话</span>' : '<span class="h1">原生写入</span><span class="h2">松开以原生写入</span>';
       return `<div class="slot${off ? ' off' : ''}" data-a="${a}" style="--hc:${COLOR[a]}">${av(a)}<div><b>${esc(NAME[a])}</b><small>${sub}</small></div></div>`;
     }).join('') + '<div class="or">或 <span class="kb">⌘T</span></div>';
   }

@@ -2,7 +2,7 @@
 
 *Formerly Agent Sync.*
 
-Baton is a macOS tool that aggregates local session history from four AI coding agents — **opencode**, **DSH**, **WorkBuddy**, and **Antigravity** — and hands a session off from one agent to another by writing it into the target agent's native store. The target can then resume the session as if it had created it itself.
+Baton is a macOS tool that aggregates local session history from four AI coding agents — **OpenCode**, **DeepSeek Harness**, **WorkBuddy**, and **Antigravity** — and hands a session off from one agent to another by writing it into the target agent's native store. The target can then resume the session as if it had created it itself.
 
 ![Home view with a drag-to-handoff dock](docs/images/home-drag-handoff.png)
 
@@ -18,7 +18,7 @@ Each agent keeps its sessions in its own private storage, so switching agents me
 
 ## How it works
 
-- `engine/` — stdlib-only Python package. `engine/uir.py` defines the Unified Intermediate Representation (UIR). Each agent has a read adapter (`engine/adapters/`) and, where possible, a native writer (`engine/writers/`). Antigravity is read-only because its session payloads are schema-less protobuf.
+- `engine/` — stdlib-only Python package. `engine/uir.py` defines the Unified Intermediate Representation (UIR). Each agent has a read adapter (`engine/adapters/`) and, where possible, a native writer (`engine/writers/`). Antigravity has no native writer because its session payloads are schema-less protobuf. Handoffs into it always use inject mode, which creates a new conversation with the transcript. **Quit Antigravity before handing off into it**: it maintains a session index that would overwrite the new entry, so Baton refuses to write while it is running. Start it again afterwards to see the new session.
 - `app/` — native macOS shell built with SwiftPM (macOS 13+, no Xcode project). The interface is plain HTML/CSS/JS in `app/Web/`, rendered in a `WKWebView`; Swift provides the window and calls the Python CLI through a subprocess, talking JSON.
 
 Archiving is stored in Baton's own SQLite metadata DB and never modifies the source agent's data. Handoff first tries a native write; if that fails it falls back to creating a new session with the old conversation injected as context. Before writing, Baton takes an online backup of the target database and keeps only the two most recent backups per agent.
