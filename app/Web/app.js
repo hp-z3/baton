@@ -127,6 +127,7 @@
 
   // ---------------------------------------------------------------- plugins
   function setPlugins(res) {
+    S.plugins = res.plugins;
     AGENTS = [];
     WRITABLE = [];
     for (const p of res.plugins) {
@@ -142,11 +143,15 @@
     if (!WRITABLE.includes(S.target)) S.target = WRITABLE[0] || null;
   }
 
+  // Returns true when the user has never chosen their agents (first run).
   async function loadPlugins() {
     try {
-      setPlugins(await B.engine(['plugins']));
+      const res = await B.engine(['plugins']);
+      setPlugins(res);
+      return !!res.first_run;
     } catch (e) {
       toast('读取 Agent 列表失败:' + errText(e).slice(0, 200), { err: true });
+      return false;
     }
   }
 
@@ -339,6 +344,8 @@
   }
 
   function contentHTML() {
+    if (!S.plugins) return block('读取中', '正在读取 Agent 列表', '');
+    if (!AGENTS.length) return emptyHTML('tray', '还没有接入任何 Agent', '选择要读取的 Agent,它们的会话才会出现在这里。', '<button class="btn ink" data-act="setup">选择 Agent</button>');
     const anyLoaded = AGENTS.some((a) => S.byAgent[a]);
     if (!anyLoaded && AGENTS.some((a) => S.status[a] === 'loading')) {
       const sk = '<div class="card sk"><div class="skel" style="height:14px;width:40%"></div><div class="skel" style="height:18px;width:85%"></div><div class="skel" style="height:12px;width:70%"></div></div>';
@@ -835,6 +842,7 @@ ${body}<div class="rf">${foot}</div></div></div>`;
   function renderOverlay() {
     const o = $('#overlay');
     if (S.pal) return;
+    if (S.setup) { o.innerHTML = setupHTML(); regions(); return; }
     const j = S.job;
     if (j && !j.bg) {
       o.innerHTML = relayHTML(j);
@@ -849,6 +857,62 @@ ${body}<div class="rf">${foot}</div></div></div>`;
     S.job = null;
     renderOverlay();
     if (S.view === 'reader') renderSide();
+  }
+
+  // ---------------------------------------------------------------- agent chooser
+  // Lists every discovered plugin. Checked plugins are read; a plugin that is not installed cannot be checked.
+  function setupHTML() {
+    const st = S.setup, rows = S.plugins || [];
+    const list = rows.map((p) => {
+      const on = st.picked.has(p.id), locked = !p.available && !p.enabled;
+      return `<button class="tg${on ? ' on' : ''}${locked ? ' off' : ''}" data-act="setupck" data-id="${esc(p.id)}"${locked ? ' disabled' : ''}>${av(p.id)}<div class="c"><b>${esc(p.name)}</b><small>${p.available ? '已检测到' : '未检测到'}</small></div><span class="rb"></span></button>`;
+    }).join('');
+    const hint = st.err ? `<span class="safe" style="color:var(--warn)">${esc(st.err)}</span>`
+      : !st.picked.size ? '<span class="safe">至少选一个 Agent 才能保存</span>'
+        : `<span class="safe">${ic('shield')}只改变接入设置,不修改任何 Agent 的数据</span>`;
+    return `<div class="ov"><div class="relay setup">
+<div class="rh"><div><h2>选择要接入的 Agent</h2><p>勾选后,这些 Agent 的会话才会被读取。未检测到的 Agent 不能勾选。</p></div></div>
+<div class="setup-list">${list}</div>
+<div class="rf">${hint}<span class="sp"></span><button class="btn" data-act="setupclose">${st.first ? '稍后再说' : '取消'}</button><button class="btn ink" data-act="setupsave"${!st.picked.size || st.saving ? ' disabled' : ''}>${st.saving ? '保存中…' : '保存'}</button></div>
+</div></div>`;
+  }
+
+  function openSetup(first) {
+    const picked = new Set((S.plugins || []).filter((p) => p.enabled).map((p) => p.id));
+    S.setup = { first: !!first, picked, saving: false, err: '' };
+    renderOverlay();
+  }
+
+  function closeSetup() {
+    const st = S.setup;
+    if (!st || st.saving) return;
+    S.setup = null;
+    renderOverlay();
+    // Dismissed before any choice: this session reads the installed agents, and the chooser opens again next launch.
+    if (st.first) reloadData();
+  }
+
+  async function saveSetup() {
+    const st = S.setup;
+    if (!st || st.saving || !st.picked.size) return;
+    st.saving = true; st.err = '';
+    renderOverlay();
+    try {
+      // Write every plugin, not only the changed ones: a complete set of rows is what ends the first run.
+      for (const p of S.plugins) {
+        const r = await B.engine(['plugins', 'set', p.id, st.picked.has(p.id) ? '1' : '0']);
+        if (!r || r.ok !== true) throw new Error((r && r.error) || '未知错误');
+      }
+      await loadPlugins();
+    } catch (e) {
+      st.saving = false;
+      st.err = '保存失败:' + String(e && e.message || e).slice(0, 200);
+      renderOverlay();
+      return;
+    }
+    S.setup = null;
+    renderOverlay();
+    reloadData();
   }
 
   // ---------------------------------------------------------------- command palette
@@ -894,6 +958,7 @@ ${body}<div class="rf">${foot}</div></div></div>`;
       add('视图', { label: '已归档的会话', kw: 'archived 归档', icon: ic('arch'), run: () => setLib('archived') });
       add('视图', { label: S.layout === 'grid' ? '切换为列表视图' : '切换为网格视图', kw: 'layout list grid 视图 列表 网格', icon: ic(S.layout === 'grid' ? 'listv' : 'gridv'), run: () => setLayout(S.layout === 'grid' ? 'list' : 'grid') });
       add('视图', { label: '重新扫描所有 Agent', kw: 'refresh reload 刷新 扫描', icon: ic('refresh'), kbd: ['⌘', 'R'], run: () => reloadData(true) });
+      add('视图', { label: '选择接入的 Agent', sub: '决定读取哪些 Agent 的会话', kw: 'agent plugin 插件 接入 管理 启用 禁用 setup', icon: ic('stack'), run: () => openSetup(false) });
       const hits = [];
       for (const s of S.sessions) {
         if (hits.length >= 8) break;
@@ -1034,6 +1099,16 @@ ${body}<div class="rf">${foot}</div></div></div>`;
     lib: (el) => setLib(el.dataset.lib),
     layout: (el) => setLayout(el.dataset.v),
     reload: () => reloadData(true),
+    setup: () => openSetup(false),
+    setupck: (el) => {
+      const st = S.setup, p = (S.plugins || []).find((x) => x.id === el.dataset.id);
+      if (!st || st.saving || !p || (!p.available && !p.enabled)) return;
+      if (st.picked.has(p.id)) st.picked.delete(p.id); else st.picked.add(p.id);
+      st.err = '';
+      renderOverlay();
+    },
+    setupsave: () => saveSetup(),
+    setupclose: () => closeSetup(),
     clearfilters: () => { S.agent = null; S.dir = null; resetScroll(); renderHome(); },
     dirclear: () => setDir(null),
     dirmenu: (el) => {
@@ -1182,6 +1257,7 @@ ${body}<div class="rf">${foot}</div></div></div>`;
     const mod = e.metaKey || e.ctrlKey, k = e.key, lk = k.length === 1 ? k.toLowerCase() : k;
     if (S.drag && S.drag.on && k === 'Escape') { e.preventDefault(); endDrag(false); return; }
     if (S.menu && k === 'Escape') { e.preventDefault(); closeMenu(); return; }
+    if (S.setup) { if (k === 'Escape') { e.preventDefault(); closeSetup(); } return; }
     if (S.pal) { if (e.target.id !== 'palin') palKey(e); return; }
     if (S.job && !S.job.bg) {
       if (k === 'Escape' && S.job.status !== 'running') { e.preventDefault(); closeJob(); }
@@ -1327,7 +1403,7 @@ ${body}<div class="rf">${foot}</div></div></div>`;
     });
     window.Baton = { refresh: () => reloadData(true), palette: () => openPalette(), state: S };
     const want = hashKey();
-    loadPlugins().then(() => reloadData()).then(() => {
+    loadPlugins().then((first) => (first ? openSetup(true) : reloadData())).then(() => {
       const s = want && S.byKey.get(want);
       if (s) openReader(s);
       else ready('home');

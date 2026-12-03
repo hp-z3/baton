@@ -101,7 +101,10 @@ def cmd_plugins(a):
     if a.action == "set":
         if a.id not in registry.manifests():
             _fail(f"unknown plugin {a.id}", 2)
-        store.set_plugin(a.id, a.flag == "1")
+        try:
+            store.set_plugin(a.id, a.flag == "1")
+        except Exception as e:  # e.g. the meta.db is not writable; report it as a normal JSON error
+            _fail(f"cannot save plugin setting: {e}")
         print(json.dumps({"ok": True}))
         return
     st = registry.settings()
