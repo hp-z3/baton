@@ -296,7 +296,7 @@
 
   function cardHTML(s) {
     const k = keyOf(s);
-    return `<div class="card${S.focus === k ? ' focus' : ''}" data-act="open" data-key="${esc(k)}">
+    return `<div class="card${S.focus === k ? ' focus' : ''}" data-act="pick" data-key="${esc(k)}">
 <div class="h">${av(s.source)}<b>${esc(NAME[s.source])}</b><span class="t">${esc(cardTime(s.updated_ms))}</span></div>
 <div class="ttl">${esc(dispTitle(s))}</div>${showExcerpt(s) ? `<div class="ex">${esc(s.excerpt)}</div>` : ''}
 <div class="f">${s.message_count || 0} 轮<span class="p" title="${esc(s.cwd)}">${esc(tailPath(s.cwd))}</span><span class="r">${badges(s)}</span></div></div>`;
@@ -304,7 +304,7 @@
 
   function rowHTML(s) {
     const k = keyOf(s);
-    return `<div class="row${S.focus === k ? ' focus' : ''}" data-act="open" data-key="${esc(k)}">${av(s.source)}<span class="ttl">${esc(dispTitle(s))}</span>
+    return `<div class="row${S.focus === k ? ' focus' : ''}" data-act="pick" data-key="${esc(k)}">${av(s.source)}<span class="ttl">${esc(dispTitle(s))}</span>
 <span class="r">${badges(s)}</span><span class="p" title="${esc(s.cwd)}">${esc(tailPath(s.cwd))}</span><span class="n">${s.message_count || 0} 轮</span><span class="t">${esc(cardTime(s.updated_ms))}</span></div>`;
   }
 
@@ -1129,7 +1129,7 @@ ${body}<div class="rf">${foot}</div></div></div>`;
         { label: '轮数最多', icon: ic(S.sort === 'turns' ? 'check' : 'sort'), run: () => setSort('turns') },
       ]);
     },
-    open: (el) => openReader(S.byKey.get(el.dataset.key)),
+    pick: (el) => setFocus(el.dataset.key, false), // single click selects; double click opens (see dblclick)
     openrelay: (el) => {
       const e = S.history.find((x) => String(x.id) === el.dataset.id);
       if (!e) return;
@@ -1214,6 +1214,14 @@ ${body}<div class="rf">${foot}</div></div></div>`;
     S.pal.sel = i;
     $$('#pallist .pr.on').forEach((x) => x.classList.remove('on'));
     pr.classList.add('on');
+  });
+
+  document.addEventListener('dblclick', (e) => {
+    if (S.view !== 'home' || S.pal || S.setup || S.menu || (S.job && !S.job.bg)) return;
+    const card = e.target.closest('#scroll [data-key]');
+    if (!card || e.target.closest('button')) return;
+    const s = S.byKey.get(card.dataset.key);
+    if (s) { e.preventDefault(); openReader(s); }
   });
 
   document.addEventListener('contextmenu', (e) => {
