@@ -5,7 +5,8 @@
 """
 import argparse, json, os, sys, time
 from dataclasses import asdict
-from . import store, registry
+import platform
+from . import store, registry, version, paths
 
 
 def cmd_list(a):
@@ -112,6 +113,41 @@ def cmd_plugins(a):
     for pid, m in registry.manifests().items():
         rows.append({**m, **st[pid], "icon": registry.icon_data_uri(pid)})
     print(json.dumps({"first_run": registry.first_run(), "plugins": rows, "errors": registry.errors()}, ensure_ascii=False))
+
+
+def _dir_size(path):
+    total = n = 0
+    for root, _, files in os.walk(path):
+        for f in files:
+            try:
+                total += os.path.getsize(os.path.join(root, f)); n += 1
+            except OSError:
+                pass
+    return total, n
+
+
+def cmd_about(a):
+    """Facts for the About page. Read-only: it never writes a setting."""
+    plugins = []
+    state = registry.settings()
+    for pid, m in registry.manifests().items():
+        st = state[pid]
+        plugins.append({"id": pid, "name": m["name"], "enabled": st["enabled"], "available": st["available"]})
+    db = store.DB
+    handoffs = 0
+    if os.path.exists(db):
+        try:
+            handoffs = len(store.handoffs())
+        except Exception:
+            pass
+    size, files = _dir_size(paths.BACKUP_DIR) if os.path.isdir(paths.BACKUP_DIR) else (0, 0)
+    print(json.dumps({
+        "name": "Baton", "version": version.VERSION, "repo": version.REPO_URL,
+        "python": platform.python_version(), "engine_root": os.path.dirname(os.path.abspath(__file__)),
+        "data_dir": paths.DATA_DIR, "db": db, "backup_dir": paths.BACKUP_DIR,
+        "backup_bytes": size, "backup_files": files, "handoffs": handoffs,
+        "plugins": plugins, "plugin_errors": registry.errors(),
+    }, ensure_ascii=False))
 
 
 # ---------- handoff ----------
@@ -223,6 +259,7 @@ def main():
     s = sp.add_parser("show"); s.add_argument("agent"); s.add_argument("id"); s.add_argument("--full", action="store_true"); s.set_defaults(f=cmd_show)
     r = sp.add_parser("archive"); r.add_argument("agent"); r.add_argument("id"); r.add_argument("flag", choices=["0", "1"]); r.set_defaults(f=cmd_archive)
     sp.add_parser("history").set_defaults(f=cmd_history)
+    sp.add_parser("about").set_defaults(f=cmd_about)
     pl = sp.add_parser("plugins"); pl.add_argument("action", nargs="?", choices=["set"]); pl.add_argument("id", nargs="?"); pl.add_argument("flag", nargs="?", choices=["0", "1"]); pl.set_defaults(f=cmd_plugins)
     h = sp.add_parser("handoff"); h.add_argument("src"); h.add_argument("id"); h.add_argument("dst")
     h.add_argument("--mode", choices=["native", "inject"], default="native"); h.add_argument("--cwd")

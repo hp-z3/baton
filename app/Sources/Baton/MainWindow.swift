@@ -135,6 +135,8 @@ final class WindowController: NSObject, WKScriptMessageHandlerWithReply, WKNavig
     // MARK: window & menu actions
     func openPalette() { web.evaluateJavaScript("window.Baton && window.Baton.palette()", completionHandler: nil) }
     func refresh() { web.evaluateJavaScript("window.Baton && window.Baton.refresh()", completionHandler: nil) }
+    func openSettings() { web.evaluateJavaScript("window.Baton && window.Baton.settings()", completionHandler: nil) }
+    func openAbout() { web.evaluateJavaScript("window.Baton && window.Baton.about()", completionHandler: nil) }
 
     /// PNG of the current web content (used by the self-check / screenshots).
     func snapshot(_ done: @escaping (Data?) -> Void) {

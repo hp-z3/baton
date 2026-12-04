@@ -861,7 +861,61 @@ ${body}<div class="rf">${foot}</div></div></div>`;
 
   // ---------------------------------------------------------------- agent chooser
   // Lists every discovered plugin. Checked plugins are read; a plugin that is not installed cannot be checked.
+  function pageHTML() {
+    const st = S.setup, rows = S.plugins || [];
+    const was = new Set(rows.filter((p) => p.enabled).map((p) => p.id));
+    const changed = st.picked.size !== was.size || [...st.picked].some((id) => !was.has(id));
+    const nav = (t, icon, label) => `<button class="${st.tab === t ? 'on' : ''}" data-act="setuptab" data-tab="${t}">${ic(icon, 's')}${label}</button>`;
+    let body, foot;
+    if (st.tab === 'about') {
+      body = aboutHTML(st.about, st.aboutErr);
+      foot = `<span class="sp"></span><button class="btn" data-act="setupclose">关闭</button>`;
+    } else {
+      const list = rows.map((p) => {
+        const on = st.picked.has(p.id), locked = !p.available && !p.enabled;
+        return `<button class="tg${on ? ' on' : ''}${locked ? ' off' : ''}" data-act="setupck" data-id="${esc(p.id)}"${locked ? ' disabled' : ''}>${av(p.id)}<div class="c"><b>${esc(p.name)}</b><small>${p.available ? '已检测到' : '未检测到,不能勾选'}</small></div><span class="rb"></span></button>`;
+      }).join('');
+      body = `<h3>接入的 Agent</h3><p class="sub">勾选的 Agent 会被读取,也可以作为转交的来源和目标。取消勾选只是不再读取,不会删除它的任何数据,转交记录和归档标记也会保留。</p><div class="pg-list">${list}</div>`;
+      const hint = st.err ? `<span class="safe" style="color:var(--warn)">${esc(st.err)}</span>`
+        : !st.picked.size ? '<span class="safe">至少选一个 Agent 才能保存</span>'
+          : changed ? '<span class="safe">保存后会重新扫描会话</span>' : '<span class="safe">没有改动</span>';
+      foot = `${hint}<span class="sp"></span><button class="btn" data-act="setupclose">取消</button><button class="btn ink" data-act="setupsave"${!st.picked.size || !changed || st.saving ? ' disabled' : ''}>${st.saving ? '保存中…' : '保存并重新扫描'}</button>`;
+    }
+    return `<div class="ov"><div class="relay page">
+<div class="pg-nav"><h2>设置</h2>${nav('agents', 'stack', '接入的 Agent')}${nav('about', 'info', '关于 Baton')}</div>
+<div class="pg-main"><div class="pg-body">${body}</div><div class="rf">${foot}</div></div>
+</div></div>`;
+  }
+
+  function aboutHTML(a, err) {
+    const head = (v) => `<div class="about-head"><img src="img/app.png" alt="" draggable="false"><div><b>Baton</b><span>${v ? '版本 ' + esc(v) + ' · ' : ''}在多个 AI 编程 Agent 之间转交会话</span></div></div>`;
+    if (err) return head('') + `<p class="sub" style="color:var(--warn)">读取信息失败:${esc(err)}</p>`;
+    if (!a) return head('') + '<p class="sub">读取中…</p>';
+    const chips = a.plugins.map((p) => `<span class="chip${p.enabled ? '' : ' off'}">${av(p.id)}${esc(p.name)}</span>`).join('');
+    const nOn = a.plugins.filter((p) => p.enabled).length;
+    const big = a.backup_bytes > 1e9;
+    return head(a.version) + `<dl class="kv">
+<dt>已接入</dt><dd>${nOn} / ${a.plugins.length} 个 Agent</dd>
+<dt></dt><dd>${chips}</dd>
+<dt>转交记录</dt><dd>${a.handoffs} 次</dd>
+<dt>数据目录</dt><dd><span class="mono">${esc(shortPath(a.data_dir))}</span><button class="lnk" data-act="revealpath" data-path="${esc(a.data_dir)}">在 Finder 中显示</button></dd>
+<dt>备份</dt><dd>${a.backup_files} 个文件 · ${esc(bytes(a.backup_bytes))}<button class="lnk" data-act="revealpath" data-path="${esc(a.backup_dir)}">在 Finder 中显示</button>${big ? '<span class="note">占用较大。每个 Agent 的数据库只保留最近 2 份备份,可按需手动清理</span>' : ''}</dd>
+<dt>引擎</dt><dd>Python ${esc(a.python)}</dd>
+<dt>引擎位置</dt><dd><span class="mono">${esc(shortPath(a.engine_root))}</span></dd>
+<dt>项目主页</dt><dd><span class="mono">${esc(a.repo)}</span><button class="lnk" data-act="copyrepo" data-url="${esc(a.repo)}">${ic('copy', 's')}复制链接</button></dd>
+</dl>${Object.keys(a.plugin_errors || {}).length ? `<p class="sub" style="margin-top:14px;color:var(--warn)">有 ${Object.keys(a.plugin_errors).length} 个 Agent 插件加载失败:${esc(Object.keys(a.plugin_errors).join('、'))}</p>` : ''}`;
+  }
+
+  async function loadAbout() {
+    const st = S.setup;
+    if (!st || st.about || st.aboutLoading) return;
+    st.aboutLoading = true; st.aboutErr = '';
+    try { st.about = await B.engine(['about']); } catch (e) { st.aboutErr = String(errText(e)).slice(0, 200); }
+    if (S.setup === st) { st.aboutLoading = false; renderOverlay(); }
+  }
+
   function setupHTML() {
+    if (!S.setup.first) return pageHTML();
     const st = S.setup, rows = S.plugins || [];
     const list = rows.map((p) => {
       const on = st.picked.has(p.id), locked = !p.available && !p.enabled;
@@ -877,10 +931,12 @@ ${body}<div class="rf">${foot}</div></div></div>`;
 </div></div>`;
   }
 
-  function openSetup(first) {
+  function openSetup(first, tab) {
     const picked = new Set((S.plugins || []).filter((p) => p.enabled).map((p) => p.id));
-    S.setup = { first: !!first, picked, saving: false, err: '' };
+    S.setup = { first: !!first, tab: tab || 'agents', picked, saving: false, err: '', about: null };
+    closeMenu();
     renderOverlay();
+    if (S.setup.tab === 'about') loadAbout();
   }
 
   function closeSetup() {
@@ -958,7 +1014,8 @@ ${body}<div class="rf">${foot}</div></div></div>`;
       add('视图', { label: '已归档的会话', kw: 'archived 归档', icon: ic('arch'), run: () => setLib('archived') });
       add('视图', { label: S.layout === 'grid' ? '切换为列表视图' : '切换为网格视图', kw: 'layout list grid 视图 列表 网格', icon: ic(S.layout === 'grid' ? 'listv' : 'gridv'), run: () => setLayout(S.layout === 'grid' ? 'list' : 'grid') });
       add('视图', { label: '重新扫描所有 Agent', kw: 'refresh reload 刷新 扫描', icon: ic('refresh'), kbd: ['⌘', 'R'], run: () => reloadData(true) });
-      add('视图', { label: '选择接入的 Agent', sub: '决定读取哪些 Agent 的会话', kw: 'agent plugin 插件 接入 管理 启用 禁用 setup', icon: ic('stack'), run: () => openSetup(false) });
+      add('视图', { label: '设置', sub: '选择接入的 Agent', kw: 'settings agent plugin 插件 接入 管理 启用 禁用 setup 设置', icon: ic('gear'), kbd: ['⌘', ','], run: () => openSetup(false, 'agents') });
+      add('视图', { label: '关于 Baton', sub: '版本、数据目录、备份', kw: 'about version 版本 关于 信息 备份', icon: ic('info'), run: () => openSetup(false, 'about') });
       const hits = [];
       for (const s of S.sessions) {
         if (hits.length >= 8) break;
@@ -1108,6 +1165,16 @@ ${body}<div class="rf">${foot}</div></div></div>`;
       renderOverlay();
     },
     setupsave: () => saveSetup(),
+    settings: () => openSetup(false, 'agents'),
+    setuptab: (el) => {
+      const st = S.setup;
+      if (!st || st.saving) return;
+      st.tab = el.dataset.tab;
+      renderOverlay();
+      if (st.tab === 'about') loadAbout();
+    },
+    revealpath: (el) => reveal(el.dataset.path),
+    copyrepo: (el) => copy(el.dataset.url, '已复制链接'),
     setupclose: () => closeSetup(),
     clearfilters: () => { S.agent = null; S.dir = null; resetScroll(); renderHome(); },
     dirclear: () => setDir(null),
@@ -1273,6 +1340,7 @@ ${body}<div class="rf">${foot}</div></div></div>`;
       return;
     }
     if (mod && (lk === 'k' || lk === 'f')) { e.preventDefault(); openPalette(); return; }
+    if (mod && k === ',') { e.preventDefault(); openSetup(false, 'agents'); return; }
     if (mod && lk === 'r') { e.preventDefault(); reloadData(true); return; }
     const typing = e.target.closest && e.target.closest('input, textarea');
     if (typing) return;
@@ -1409,7 +1477,7 @@ ${body}<div class="rf">${foot}</div></div></div>`;
       const s = S.byKey.get(k);
       if (s && !(S.r && keyOf(S.r.item) === k)) openReader(s);
     });
-    window.Baton = { refresh: () => reloadData(true), palette: () => openPalette(), state: S };
+    window.Baton = { refresh: () => reloadData(true), palette: () => openPalette(), settings: () => openSetup(false, 'agents'), about: () => openSetup(false, 'about'), state: S };
     const want = hashKey();
     loadPlugins().then((first) => (first ? openSetup(true) : reloadData())).then(() => {
       const s = want && S.byKey.get(want);

@@ -270,7 +270,33 @@ body.web .rtb{padding-left:20px}
 .tg.on{box-shadow:0 0 0 2px var(--ink)}
 .tg.on .rb{box-shadow:inset 0 0 0 5.5px var(--ink)}
 .tg.off{opacity:.42;background:var(--paper2);box-shadow:0 0 0 .5px var(--line)}
+.icb{width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;color:var(--ink2);flex:none}
+.icb:hover{background:rgba(28,27,25,.08);color:var(--ink)}
 .relay.setup{width:620px}
+.relay.page{width:780px;height:540px;display:flex;margin-top:70px}
+.pg-nav{width:190px;flex:none;background:var(--paper2);padding:24px 12px;display:flex;flex-direction:column;gap:3px}
+.pg-nav h2{margin:0 8px 14px;font-family:var(--serif);font-size:20px}
+.pg-nav button{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:9px;font-size:13px;color:var(--ink2);text-align:left}
+.pg-nav button:hover{background:rgba(28,27,25,.05)}
+.pg-nav button.on{background:#fff;color:var(--ink);box-shadow:0 0 0 .5px var(--line2)}
+.pg-nav .sp{flex:1}
+.pg-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.pg-body{flex:1;overflow:auto;padding:26px 30px 8px}
+.pg-body h3{margin:0 0 4px;font-family:var(--serif);font-size:18px}
+.pg-body .sub{margin:0 0 16px;font-size:12.5px;color:var(--ink2)}
+.pg-list{display:grid;gap:10px}
+.about-head{display:flex;align-items:center;gap:16px;margin-bottom:20px}
+.about-head img{width:64px;height:64px;border-radius:15px;flex:none}
+.about-head b{display:block;font-family:var(--serif);font-size:24px}
+.about-head span{font-size:12.5px;color:var(--ink2)}
+.kv{display:grid;grid-template-columns:92px 1fr;gap:11px 14px;font-size:12.5px;margin:0}
+.kv dt{color:var(--ink3)}
+.kv dd{margin:0;min-width:0;word-break:break-all;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.kv .mono{font-family:var(--mono);font-size:11.5px;color:var(--ink2)}
+.kv .chip{display:inline-flex;align-items:center;gap:5px;padding:2px 8px 2px 4px;border-radius:99px;background:#fff;box-shadow:0 0 0 .5px var(--line2)}
+.kv .chip img{width:16px;height:16px;border-radius:4px}
+.kv .chip.off{opacity:.45}
+.kv .note{font-size:11.5px;color:var(--warn)}
 .setup-list{padding:4px 22px 16px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .mswitch{display:flex;padding:3px;border-radius:9px;background:rgba(28,27,25,.06)}
 .mswitch button{flex:1;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--ink2)}

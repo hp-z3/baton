@@ -68,6 +68,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func openPalette() { wc?.openPalette() }
     @objc func refresh() { wc?.refresh() }
+    @objc func openSettings() { wc?.openSettings() }
+    @objc func openAbout() { wc?.openAbout() }
 
     private func buildMenu() {
         let main = NSMenu()
@@ -83,7 +85,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             host.submenu = m
         }
         submenu("Baton", [
-            item("关于 Baton", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+            item("关于 Baton", #selector(openAbout), target: self),
+            .separator(),
+            item("设置…  ⌘,", #selector(openSettings), target: self),
             .separator(),
             item("隐藏 Baton", #selector(NSApplication.hide(_:)), "h"),
             item("隐藏其他", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),

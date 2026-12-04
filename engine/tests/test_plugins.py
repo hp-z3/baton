@@ -56,6 +56,26 @@ class Enabled(_TempStore):
         self.assertIn("not enabled", json.loads(buf.getvalue())["error"])
 
 
+class About(_TempStore):
+    def _tables(self):
+        import sqlite3
+        c = sqlite3.connect(store.DB)
+        try:
+            return {r[0] for r in c.execute("select name from sqlite_master where type='table'")}
+        finally:
+            c.close()
+
+    def test_about_reports_facts_and_writes_no_settings(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            cli.cmd_about(None)
+        d = json.loads(buf.getvalue())
+        from engine import version
+        self.assertEqual(d["version"], version.VERSION)
+        self.assertEqual({p["id"] for p in d["plugins"]}, set(registry.manifests()))
+        self.assertNotIn("plugin", self._tables(), "about only reads: the plugin table is created by 'plugins set'")
+
+
 def _write_plugin(root, name, manifest, adapter=True, writer=False):
     d = os.path.join(root, name)
     os.makedirs(d)
