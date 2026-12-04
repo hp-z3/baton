@@ -870,9 +870,9 @@ ${body}<div class="rf">${foot}</div></div></div>`;
     if (st.tab === 'about') return aboutHTML(st.about, st.aboutErr);
     const list = rows.map((p) => {
       const on = st.picked.has(p.id), locked = !p.available && !p.enabled;
-      return `<button class="tg${on ? ' on' : ''}${locked ? ' off' : ''}" data-act="setupck" data-id="${esc(p.id)}"${locked ? ' disabled' : ''}>${av(p.id)}<div class="c"><b>${esc(p.name)}</b><small>${p.available ? '已检测到' : '未检测到,不能勾选'}</small></div><span class="rb"></span></button>`;
+      return `<button class="sw${on ? ' on' : ''}${locked ? ' off' : ''}" role="switch" aria-checked="${on}" data-act="setupck" data-id="${esc(p.id)}"${locked ? ' disabled' : ''}>${av(p.id)}<div class="c"><b>${esc(p.name)}</b><small>${p.available ? '已检测到' : '未检测到,不能启用'}</small></div><span class="sk"></span></button>`;
     }).join('');
-    return `<h3>接入的 Agent</h3><p class="sub">勾选的 Agent 会被读取,也可以作为转交的来源和目标。取消勾选只是不再读取,不会删除它的任何数据,转交记录和归档标记也会保留。</p><div class="pg-list">${list}</div>`;
+    return `<h3>接入的 Agent</h3><p class="sub">勾选的 Agent 会被读取,也可以作为转交的来源和目标。取消勾选只是不再读取,不会删除它的任何数据,转交记录和归档标记也会保留。</p><div class="grp">${list}</div>`;
   }
 
   function pageFootHTML(st) {
@@ -894,13 +894,21 @@ ${body}<div class="rf">${foot}</div></div></div>`;
 </div></div>`;
   }
 
+  function syncSwitches(scope, st) {
+    $$('.sw', scope).forEach((b) => {
+      const on = st.picked.has(b.dataset.id);
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', on);
+    });
+  }
+
   /** Update the already-open overlay in place. Returns false when it is not mounted, so the caller renders it. */
   function syncSetup() {
     const st = S.setup, root = $(st.first ? '.relay.setup' : '.relay.page', $('#overlay'));
     if (!root) return false;
     const foot = $('.rf', root);
     if (st.first) {
-      $$('.tg', root).forEach((b) => b.classList.toggle('on', st.picked.has(b.dataset.id)));
+      syncSwitches(root, st);
       foot.innerHTML = setupFootHTML(st);
       return true;
     }
@@ -911,7 +919,7 @@ ${body}<div class="rf">${foot}</div></div></div>`;
       body.dataset.tab = st.tab;
       body.dataset.about = aboutKey(st);
     } else if (st.tab === 'agents') {
-      $$('.tg', body).forEach((b) => b.classList.toggle('on', st.picked.has(b.dataset.id)));
+      syncSwitches(body, st);
     }
     foot.innerHTML = pageFootHTML(st);
     return true;
@@ -919,21 +927,22 @@ ${body}<div class="rf">${foot}</div></div></div>`;
 
   function aboutHTML(a, err) {
     const head = (v) => `<div class="about-head"><img src="img/app.png" alt="" draggable="false"><div><b>Baton</b><span>${v ? '版本 ' + esc(v) + ' · ' : ''}在多个 AI 编程 Agent 之间转交会话</span></div></div>`;
-    if (err) return head('') + `<p class="sub" style="color:var(--warn)">读取信息失败:${esc(err)}</p>`;
-    if (!a) return head('') + '<p class="sub">读取中…</p>';
+    if (err) return head('') + `<p class="sub" style="color:var(--warn);text-align:center">读取信息失败:${esc(err)}</p>`;
+    if (!a) return head('') + '<p class="sub" style="text-align:center">读取中…</p>';
+    const row = (k, v) => `<div class="kr"><span class="k">${k}</span><div class="v">${v}</div></div>`;
     const chips = a.plugins.map((p) => `<span class="chip${p.enabled ? '' : ' off'}">${av(p.id)}${esc(p.name)}</span>`).join('');
     const nOn = a.plugins.filter((p) => p.enabled).length;
     const big = a.backup_bytes > 1e9;
-    return head(a.version) + `<dl class="kv">
-<dt>已接入</dt><dd>${nOn} / ${a.plugins.length} 个 Agent</dd>
-<dt></dt><dd>${chips}</dd>
-<dt>转交记录</dt><dd>${a.handoffs} 次</dd>
-<dt>数据目录</dt><dd><span class="mono">${esc(shortPath(a.data_dir))}</span><button class="lnk" data-act="revealpath" data-path="${esc(a.data_dir)}">在 Finder 中显示</button></dd>
-<dt>备份</dt><dd>${a.backup_files} 个文件 · ${esc(bytes(a.backup_bytes))}<button class="lnk" data-act="revealpath" data-path="${esc(a.backup_dir)}">在 Finder 中显示</button>${big ? '<span class="note">占用较大。每个 Agent 的数据库只保留最近 2 份备份,可按需手动清理</span>' : ''}</dd>
-<dt>引擎</dt><dd>Python ${esc(a.python)}</dd>
-<dt>引擎位置</dt><dd><span class="mono">${esc(shortPath(a.engine_root))}</span></dd>
-<dt>项目主页</dt><dd><span class="mono">${esc(a.repo)}</span><button class="lnk" data-act="copyrepo" data-url="${esc(a.repo)}">${ic('copy', 's')}复制链接</button></dd>
-</dl>${Object.keys(a.plugin_errors || {}).length ? `<p class="sub" style="margin-top:14px;color:var(--warn)">有 ${Object.keys(a.plugin_errors).length} 个 Agent 插件加载失败:${esc(Object.keys(a.plugin_errors).join('、'))}</p>` : ''}`;
+    const bad = Object.keys(a.plugin_errors || {});
+    return head(a.version) + `<div class="grp">
+${row('已接入', `<span class="chips" title="${nOn} / ${a.plugins.length} 个 Agent 已启用">${chips}</span>`)}
+${row('转交记录', `${a.handoffs} 次`)}
+${row('数据目录', `<span class="mono">${esc(shortPath(a.data_dir))}</span><button class="lnk" data-act="revealpath" data-path="${esc(a.data_dir)}">在 Finder 中显示</button>`)}
+${row('备份', `${a.backup_files} 个文件 · ${esc(bytes(a.backup_bytes))}<button class="lnk" data-act="revealpath" data-path="${esc(a.backup_dir)}">在 Finder 中显示</button>${big ? '<span class="note">占用较大。每个 Agent 的数据库只保留最近 2 份备份,可按需手动清理</span>' : ''}`)}
+${row('引擎', `Python ${esc(a.python)}`)}
+${row('引擎位置', `<span class="mono">${esc(shortPath(a.engine_root))}</span>`)}
+${row('项目主页', `<span class="mono">${esc(a.repo)}</span><button class="lnk" data-act="copyrepo" data-url="${esc(a.repo)}">${ic('copy', 's')}复制链接</button>`)}
+</div>${bad.length ? `<p class="sub" style="margin:14px 0 0;color:var(--warn)">有 ${bad.length} 个 Agent 插件加载失败:${esc(bad.join('、'))}</p>` : ''}`;
   }
 
   async function loadAbout() {
@@ -956,11 +965,11 @@ ${body}<div class="rf">${foot}</div></div></div>`;
     const st = S.setup, rows = S.plugins || [];
     const list = rows.map((p) => {
       const on = st.picked.has(p.id), locked = !p.available && !p.enabled;
-      return `<button class="tg${on ? ' on' : ''}${locked ? ' off' : ''}" data-act="setupck" data-id="${esc(p.id)}"${locked ? ' disabled' : ''}>${av(p.id)}<div class="c"><b>${esc(p.name)}</b><small>${p.available ? '已检测到' : '未检测到'}</small></div><span class="rb"></span></button>`;
+      return `<button class="sw${on ? ' on' : ''}${locked ? ' off' : ''}" role="switch" aria-checked="${on}" data-act="setupck" data-id="${esc(p.id)}"${locked ? ' disabled' : ''}>${av(p.id)}<div class="c"><b>${esc(p.name)}</b><small>${p.available ? '已检测到' : '未检测到,不能启用'}</small></div><span class="sk"></span></button>`;
     }).join('');
     return `<div class="ov"><div class="relay setup">
 <div class="rh"><div><h2>选择要接入的 Agent</h2><p>勾选后,这些 Agent 的会话才会被读取。未检测到的 Agent 不能勾选。</p></div></div>
-<div class="setup-list">${list}</div>
+<div class="setup-list"><div class="grp">${list}</div></div>
 <div class="rf">${setupFootHTML(st)}</div>
 </div></div>`;
   }
