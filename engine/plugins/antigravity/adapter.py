@@ -3,7 +3,7 @@ Index: ~/.gemini/antigravity/conversation_summaries.db
 Body:  ~/.gemini/antigravity/conversations/<id>.db  (table steps, protobuf step_payload, no schema)
 step_type: 14 user input, 15 model turn, 132 tool result, 101 system notice (ignored).
 """
-import datetime, json, os, sqlite3
+import datetime, json, os, sqlite3, unicodedata
 from urllib.parse import unquote
 from ...uir import Session, SessionMeta, Message, Block, ToolCall, make_excerpt
 
@@ -59,7 +59,9 @@ def _text(v):
         s = v.decode("utf8")
     except Exception:
         return None
-    if s and all(c.isprintable() or c in "\n\t\r" for c in s):
+    # Private-use chars (category Co, e.g. icon-font glyphs pasted into chat) are not
+    # "printable" per str.isprintable() but are valid user text; reject only controls.
+    if s and all(c.isprintable() or c in "\n\t\r" or unicodedata.category(c) == "Co" for c in s):
         return s
     return None
 

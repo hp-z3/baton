@@ -20,6 +20,8 @@ python3 -m engine.cli list [--agent opencode|dsh|workbuddy|antigravity] [--limit
 python3 -m engine.cli show <agent> <session_id>
 python3 -m engine.cli archive <agent> <session_id> 0|1
 python3 -m engine.cli handoff <src> <session_id> <dst> [--mode native|inject] [--cwd PATH]
+python3 -m engine.cli plugins [set <id> 0|1]   # list agent plugins / enable or disable one
+python3 -m engine.cli about                    # version and paths shown on the About page
 
 python3 -m unittest engine.tests.test_handoff                           # all tests
 python3 -m unittest engine.tests.test_handoff.Handoff.test_inject_fallback   # single test
