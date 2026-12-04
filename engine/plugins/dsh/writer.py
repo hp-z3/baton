@@ -74,6 +74,25 @@ def _write_registry(new_text: str, old_text: str, tag: str):
     os.replace(tmp, WORKSPACES)
 
 
+def _write_zstd_log(path, head, events):
+    """DSH reads only the FIRST zstd frame to list a session, and that frame must hold exactly the header line.
+    A log compressed as one frame is treated as corrupt and the session is silently skipped. So the header is
+    compressed as its own frame, followed by the events as a second frame (`zstd -c a b` writes one frame per file)."""
+    dump = lambda x: json.dumps(x, ensure_ascii=False)
+    hdr, body = path + ".head.tmp", path + ".body.tmp"
+    try:
+        with open(hdr, "w", encoding="utf8") as f:
+            f.write(dump(head) + "\n")
+        with open(body, "w", encoding="utf8") as f:
+            f.write("".join(dump(e) + "\n" for e in events))
+        with open(path, "wb") as out:
+            subprocess.run(["zstd", "-q", "-c", hdr, body], stdout=out, check=True)
+    finally:
+        for t in (hdr, body):
+            if os.path.exists(t):
+                os.remove(t)
+
+
 def _tool_result_msg(call_id, text):
     return {"role": "tool", "id": str(uuid.uuid4()), "source": {"kind": "tool", "callId": call_id}, "toolCallId": call_id,
             "content": [{"type": "text", "text": text or ""}]}
@@ -162,11 +181,7 @@ def write(sess: Session, mode: str = "native", cwd: str = None, make_backup: boo
     d = os.path.join(_dir_for_cwd(cwd), sid)
     os.makedirs(d, exist_ok=False)
     try:
-        raw = "\n".join(json.dumps(x, ensure_ascii=False) for x in [head] + s.events) + "\n"
-        tmp = os.path.join(d, "session.v4.jsonl")
-        with open(tmp, "w", encoding="utf8") as f:
-            f.write(raw)
-        subprocess.run(["zstd", "-q", "--rm", tmp, "-o", os.path.join(d, "session.v4.jsonl.zstd")], check=True)
+        _write_zstd_log(os.path.join(d, "session.v4.jsonl.zstd"), head, s.events)
         _write_registry(new_reg, old_reg, "register")
     except Exception:
         shutil.rmtree(d, ignore_errors=True)  # never leave a session DSH cannot show
