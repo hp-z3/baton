@@ -21,7 +21,7 @@
   const S = {
     byAgent: {}, status: {}, errors: {}, sessions: [], byKey: new Map(),
     history: [], relayFrom: new Map(), relayTo: new Map(),
-    view: 'home', lib: 'active', agent: null, dir: null, sort: 'updated', layout: 'grid', focus: null,
+    view: 'home', lib: 'active', older: false, agent: null, dir: null, sort: 'updated', layout: 'grid', focus: null,
     r: null, target: null, mode: 'native', cwd: '', cwdEdit: false,
     job: null, pal: null, menu: null, drag: null, toastAction: null, booted: false,
   };
@@ -120,7 +120,7 @@
 
   function prefs(save) {
     try {
-      if (save) localStorage.setItem('baton.prefs', JSON.stringify({ layout: S.layout, sort: S.sort }));
+      if (save) localStorage.setItem('baton.prefs', JSON.stringify({ layout: S.layout, sort: S.sort, older: S.older }));
       else Object.assign(S, JSON.parse(localStorage.getItem('baton.prefs') || '{}'));
     } catch (e) { /* storage unavailable for this origin: keep defaults */ }
   }
@@ -215,10 +215,21 @@
     });
   }
 
-  const libSessions = () => S.sessions.filter((s) => (S.lib === 'archived' ? s.archived : !s.archived));
+  // Sessions not updated in the last RECENT_DAYS days are hidden on the home list until S.older is on.
+  // This only changes what the list shows. Nothing is archived or written.
+  const RECENT_DAYS = 14;
+  const isRecent = (s) => (s.updated_ms || 0) >= Date.now() - RECENT_DAYS * DAY;
+  const timeOK = (s) => S.older || isRecent(s);
+  const olderCount = (list) => list.filter((s) => !isRecent(s)).length;
+  const inScope = (s) => (!S.agent || s.source === S.agent) && (!S.dir || s.cwd === S.dir);
+  const libSessionsAll = () => S.sessions.filter((s) => (S.lib === 'archived' ? s.archived : !s.archived));
+  const libSessions = () => libSessionsAll().filter(timeOK);
   function counts() {
     let active = 0, archived = 0;
-    for (const s of S.sessions) s.archived ? archived++ : active++;
+    for (const s of S.sessions) {
+      if (!timeOK(s)) continue;
+      s.archived ? archived++ : active++;
+    }
     return { active, archived, relay: S.history.length };
   }
   function itemsForAgent(a) {
@@ -226,9 +237,7 @@
     return libSessions().filter((s) => !a || s.source === a);
   }
   function visibleSessions() {
-    let a = libSessions();
-    if (S.agent) a = a.filter((s) => s.source === S.agent);
-    if (S.dir) a = a.filter((s) => s.cwd === S.dir);
+    let a = libSessions().filter(inScope);
     if (S.sort === 'turns') a = a.slice().sort((x, y) => (y.message_count || 0) - (x.message_count || 0));
     return a;
   }
@@ -278,7 +287,8 @@
     const dir = S.dir
       ? `<button class="chip set" data-act="dirmenu" title="${esc(S.dir)}">${ic('folder', 's')}${esc(tailPath(S.dir))}<span class="x" data-act="dirclear">${ic('x', 's')}</span></button>`
       : `<button class="chip" data-act="dirmenu">${ic('folder', 's')}所有目录${ic('down', 's')}</button>`;
-    return chip('active', '活跃', c.active) + chip('relay', '转交记录', c.relay) + chip('archived', '已归档', c.archived) +
+    const older = S.lib === 'relay' ? '' : `<button class="chip${S.older ? ' on' : ''}" data-act="older" title="超过 ${RECENT_DAYS} 天没有更新的会话只是隐藏,不会被删除或归档">显示 2 周前的会话<span class="n">${olderCount(libSessionsAll())}</span></button>`;
+    return chip('active', '活跃', c.active) + chip('relay', '转交记录', c.relay) + chip('archived', '已归档', c.archived) + older +
       '<span class="vsep"></span>' + dir +
       `<div class="flt-r"><button class="chip" data-act="sortmenu">${ic('sort', 's')}${S.sort === 'turns' ? '轮数最多' : '最近更新'}</button>
 <div class="seg"><button class="${S.layout === 'grid' ? 'on' : ''}" data-act="layout" data-v="grid" title="网格"><svg><use href="#i-gridv"/></svg></button><button class="${S.layout === 'list' ? 'on' : ''}" data-act="layout" data-v="list" title="列表"><svg><use href="#i-listv"/></svg></button></div></div>`;
@@ -365,6 +375,8 @@
       if (S.agent && S.status[S.agent] === 'error') {
         return emptyHTML('warn', `读取 ${NAME[S.agent]} 失败`, S.errors[S.agent] || '', '<button class="btn" data-act="reload">重试</button>');
       }
+      const hidden = S.older ? 0 : olderCount(libSessionsAll().filter(inScope));
+      if (hidden) return emptyHTML('tray', '2 周内没有会话', `有 ${hidden} 个更早的会话被隐藏,它们没有被删除或归档。`, '<button class="btn" data-act="older">显示 2 周前的会话</button>');
       if (S.agent || S.dir) return emptyHTML('search', '这个筛选下没有会话', '换一个 Agent 或目录试试。', clear);
       if (S.lib === 'archived') return emptyHTML('arch', '还没有归档的会话', '在会话卡片上右键,或打开会话后按 ⌘E 归档。');
       return emptyHTML('tray', '没有找到本机的 Agent 会话', '确认已安装 OpenCode、DeepSeek Harness、WorkBuddy 或 Antigravity,并且有历史会话。', '<button class="btn" data-act="reload">重新扫描</button>');
@@ -390,6 +402,7 @@
   function setDir(d) { ensureHome(); S.dir = d || null; resetScroll(); renderHome(); }
   function setLayout(v) { ensureHome(); S.layout = v; prefs(true); renderHome(); }
   function setSort(v) { ensureHome(); S.sort = v; prefs(true); resetScroll(); renderHome(); }
+  function setOlder(v) { ensureHome(); S.older = v; prefs(true); resetScroll(); renderHome(); }
 
   // ---------------------------------------------------------------- reader
   function userText(m) { return m.blocks.filter((b) => b.kind === 'text').map((b) => b.text).join('\n').trim(); }
@@ -1199,6 +1212,7 @@ ${row('项目主页', `<span class="mono">${esc(a.repo)}</span><button class="ln
     agent: (el) => setAgent(el.dataset.agent || null),
     lib: (el) => setLib(el.dataset.lib),
     layout: (el) => setLayout(el.dataset.v),
+    older: () => setOlder(!S.older),
     reload: () => reloadData(true),
     setup: () => openSetup(false),
     setupck: (el) => {
