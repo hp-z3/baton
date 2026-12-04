@@ -9,6 +9,9 @@ final class AppWebView: WKWebView {
 
     override var mouseDownCanMoveWindow: Bool { false }
 
+    // Without this the first click on an inactive window only activates it, so opening a session took two clicks.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
     override func mouseDown(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
         let pt = NSPoint(x: p.x, y: isFlipped ? p.y : bounds.height - p.y)
