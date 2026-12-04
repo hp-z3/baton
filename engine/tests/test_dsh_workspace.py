@@ -47,6 +47,20 @@ class Registry(unittest.TestCase):
         res = w.write(_session(self.cwd), mode="native", cwd=self.cwd, make_backup=False, title_prefix="[from opencode] ")
         self.assertEqual(self._listed(res["id"]), [os.path.realpath(self.cwd)])
 
+    def test_first_zstd_frame_is_exactly_the_header_line(self):
+        """DSH lists a session from its first zstd frame alone; a single-frame log is treated as corrupt and skipped."""
+        import subprocess
+        res = w.write(_session(self.cwd), mode="native", cwd=self.cwd, make_backup=False)
+        data = open(os.path.join(res["path"], "session.v4.jsonl.zstd"), "rb").read()
+        second = data.find(b"\x28\xb5\x2f\xfd", 4)
+        self.assertGreater(second, 0, "log must have more than one frame")
+        first = subprocess.run(["zstd", "-dc"], input=data[:second], capture_output=True, check=True).stdout
+        self.assertEqual(first.count(b"\n"), 1)
+        self.assertTrue(first.endswith(b"\n"))
+        self.assertEqual(json.loads(first)["type"], "session")
+        whole = subprocess.run(["zstd", "-dc"], input=data, capture_output=True, check=True).stdout
+        self.assertGreater(whole.count(b"\n"), 1)
+
     def test_new_workspace_created_for_unknown_directory(self):
         res = w.write(_session(self.cwd), mode="native", cwd=self.cwd, make_backup=False)
         reg = _read(self.reg)
