@@ -842,7 +842,7 @@ ${body}<div class="rf">${foot}</div></div></div>`;
   function renderOverlay() {
     const o = $('#overlay');
     if (S.pal) return;
-    if (S.setup) { o.innerHTML = setupHTML(); regions(); return; }
+    if (S.setup) { if (!syncSetup()) o.innerHTML = setupHTML(); regions(); return; }
     const j = S.job;
     if (j && !j.bg) {
       o.innerHTML = relayHTML(j);
@@ -861,30 +861,60 @@ ${body}<div class="rf">${foot}</div></div></div>`;
 
   // ---------------------------------------------------------------- agent chooser
   // Lists every discovered plugin. Checked plugins are read; a plugin that is not installed cannot be checked.
-  function pageHTML() {
-    const st = S.setup, rows = S.plugins || [];
-    const was = new Set(rows.filter((p) => p.enabled).map((p) => p.id));
+  // The settings / chooser overlay is rendered once per opening. Later changes (ticking an agent, switching tab,
+  // saving, About data arriving) patch the DOM in place, so the open animation does not replay and icons are not rebuilt.
+  const aboutKey = (st) => (st.about ? 'ok' : st.aboutErr ? 'err' : 'wait');
+
+  function pageBodyHTML(st) {
+    const rows = S.plugins || [];
+    if (st.tab === 'about') return aboutHTML(st.about, st.aboutErr);
+    const list = rows.map((p) => {
+      const on = st.picked.has(p.id), locked = !p.available && !p.enabled;
+      return `<button class="tg${on ? ' on' : ''}${locked ? ' off' : ''}" data-act="setupck" data-id="${esc(p.id)}"${locked ? ' disabled' : ''}>${av(p.id)}<div class="c"><b>${esc(p.name)}</b><small>${p.available ? '已检测到' : '未检测到,不能勾选'}</small></div><span class="rb"></span></button>`;
+    }).join('');
+    return `<h3>接入的 Agent</h3><p class="sub">勾选的 Agent 会被读取,也可以作为转交的来源和目标。取消勾选只是不再读取,不会删除它的任何数据,转交记录和归档标记也会保留。</p><div class="pg-list">${list}</div>`;
+  }
+
+  function pageFootHTML(st) {
+    if (st.tab === 'about') return '<span class="sp"></span><button class="btn" data-act="setupclose">关闭</button>';
+    const was = new Set((S.plugins || []).filter((p) => p.enabled).map((p) => p.id));
     const changed = st.picked.size !== was.size || [...st.picked].some((id) => !was.has(id));
+    const hint = st.err ? `<span class="safe" style="color:var(--warn)">${esc(st.err)}</span>`
+      : !st.picked.size ? '<span class="safe">至少选一个 Agent 才能保存</span>'
+        : changed ? '<span class="safe">保存后会重新扫描会话</span>' : '<span class="safe">没有改动</span>';
+    return `${hint}<span class="sp"></span><button class="btn" data-act="setupclose">取消</button><button class="btn ink" data-act="setupsave"${!st.picked.size || !changed || st.saving ? ' disabled' : ''}>${st.saving ? '保存中…' : '保存并重新扫描'}</button>`;
+  }
+
+  function pageHTML() {
+    const st = S.setup;
     const nav = (t, icon, label) => `<button class="${st.tab === t ? 'on' : ''}" data-act="setuptab" data-tab="${t}">${ic(icon, 's')}${label}</button>`;
-    let body, foot;
-    if (st.tab === 'about') {
-      body = aboutHTML(st.about, st.aboutErr);
-      foot = `<span class="sp"></span><button class="btn" data-act="setupclose">关闭</button>`;
-    } else {
-      const list = rows.map((p) => {
-        const on = st.picked.has(p.id), locked = !p.available && !p.enabled;
-        return `<button class="tg${on ? ' on' : ''}${locked ? ' off' : ''}" data-act="setupck" data-id="${esc(p.id)}"${locked ? ' disabled' : ''}>${av(p.id)}<div class="c"><b>${esc(p.name)}</b><small>${p.available ? '已检测到' : '未检测到,不能勾选'}</small></div><span class="rb"></span></button>`;
-      }).join('');
-      body = `<h3>接入的 Agent</h3><p class="sub">勾选的 Agent 会被读取,也可以作为转交的来源和目标。取消勾选只是不再读取,不会删除它的任何数据,转交记录和归档标记也会保留。</p><div class="pg-list">${list}</div>`;
-      const hint = st.err ? `<span class="safe" style="color:var(--warn)">${esc(st.err)}</span>`
-        : !st.picked.size ? '<span class="safe">至少选一个 Agent 才能保存</span>'
-          : changed ? '<span class="safe">保存后会重新扫描会话</span>' : '<span class="safe">没有改动</span>';
-      foot = `${hint}<span class="sp"></span><button class="btn" data-act="setupclose">取消</button><button class="btn ink" data-act="setupsave"${!st.picked.size || !changed || st.saving ? ' disabled' : ''}>${st.saving ? '保存中…' : '保存并重新扫描'}</button>`;
-    }
     return `<div class="ov"><div class="relay page">
 <div class="pg-nav"><h2>设置</h2>${nav('agents', 'stack', '接入的 Agent')}${nav('about', 'info', '关于 Baton')}</div>
-<div class="pg-main"><div class="pg-body">${body}</div><div class="rf">${foot}</div></div>
+<div class="pg-main"><div class="pg-body" data-tab="${st.tab}" data-about="${aboutKey(st)}">${pageBodyHTML(st)}</div><div class="rf">${pageFootHTML(st)}</div></div>
 </div></div>`;
+  }
+
+  /** Update the already-open overlay in place. Returns false when it is not mounted, so the caller renders it. */
+  function syncSetup() {
+    const st = S.setup, root = $(st.first ? '.relay.setup' : '.relay.page', $('#overlay'));
+    if (!root) return false;
+    const foot = $('.rf', root);
+    if (st.first) {
+      $$('.tg', root).forEach((b) => b.classList.toggle('on', st.picked.has(b.dataset.id)));
+      foot.innerHTML = setupFootHTML(st);
+      return true;
+    }
+    $$('.pg-nav button', root).forEach((b) => b.classList.toggle('on', b.dataset.tab === st.tab));
+    const body = $('.pg-body', root);
+    if (body.dataset.tab !== st.tab || body.dataset.about !== aboutKey(st)) {
+      body.innerHTML = pageBodyHTML(st);
+      body.dataset.tab = st.tab;
+      body.dataset.about = aboutKey(st);
+    } else if (st.tab === 'agents') {
+      $$('.tg', body).forEach((b) => b.classList.toggle('on', st.picked.has(b.dataset.id)));
+    }
+    foot.innerHTML = pageFootHTML(st);
+    return true;
   }
 
   function aboutHTML(a, err) {
@@ -914,6 +944,13 @@ ${body}<div class="rf">${foot}</div></div></div>`;
     if (S.setup === st) { st.aboutLoading = false; renderOverlay(); }
   }
 
+  function setupFootHTML(st) {
+    const hint = st.err ? `<span class="safe" style="color:var(--warn)">${esc(st.err)}</span>`
+      : !st.picked.size ? '<span class="safe">至少选一个 Agent 才能保存</span>'
+        : `<span class="safe">${ic('shield')}只改变接入设置,不修改任何 Agent 的数据</span>`;
+    return `${hint}<span class="sp"></span><button class="btn" data-act="setupclose">稍后再说</button><button class="btn ink" data-act="setupsave"${!st.picked.size || st.saving ? ' disabled' : ''}>${st.saving ? '保存中…' : '保存'}</button>`;
+  }
+
   function setupHTML() {
     if (!S.setup.first) return pageHTML();
     const st = S.setup, rows = S.plugins || [];
@@ -921,13 +958,10 @@ ${body}<div class="rf">${foot}</div></div></div>`;
       const on = st.picked.has(p.id), locked = !p.available && !p.enabled;
       return `<button class="tg${on ? ' on' : ''}${locked ? ' off' : ''}" data-act="setupck" data-id="${esc(p.id)}"${locked ? ' disabled' : ''}>${av(p.id)}<div class="c"><b>${esc(p.name)}</b><small>${p.available ? '已检测到' : '未检测到'}</small></div><span class="rb"></span></button>`;
     }).join('');
-    const hint = st.err ? `<span class="safe" style="color:var(--warn)">${esc(st.err)}</span>`
-      : !st.picked.size ? '<span class="safe">至少选一个 Agent 才能保存</span>'
-        : `<span class="safe">${ic('shield')}只改变接入设置,不修改任何 Agent 的数据</span>`;
     return `<div class="ov"><div class="relay setup">
 <div class="rh"><div><h2>选择要接入的 Agent</h2><p>勾选后,这些 Agent 的会话才会被读取。未检测到的 Agent 不能勾选。</p></div></div>
 <div class="setup-list">${list}</div>
-<div class="rf">${hint}<span class="sp"></span><button class="btn" data-act="setupclose">${st.first ? '稍后再说' : '取消'}</button><button class="btn ink" data-act="setupsave"${!st.picked.size || st.saving ? ' disabled' : ''}>${st.saving ? '保存中…' : '保存'}</button></div>
+<div class="rf">${setupFootHTML(st)}</div>
 </div></div>`;
   }
 
@@ -935,6 +969,7 @@ ${body}<div class="rf">${foot}</div></div></div>`;
     const picked = new Set((S.plugins || []).filter((p) => p.enabled).map((p) => p.id));
     S.setup = { first: !!first, tab: tab || 'agents', picked, saving: false, err: '', about: null };
     closeMenu();
+    $('#overlay').innerHTML = ''; // a new opening is rendered (and animated) fresh; later changes patch in place
     renderOverlay();
     if (S.setup.tab === 'about') loadAbout();
   }
