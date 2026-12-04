@@ -1,6 +1,6 @@
 # Agent 插件化改造计划
 
-分支:`plugins`。状态:规划中,尚未动代码。
+状态:已实现并合并到 `master`(本文是当时的设计计划,最终接口以 `engine/plugins/README.md` 为准)。
 
 ## 目标
 
