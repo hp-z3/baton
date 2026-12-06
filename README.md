@@ -16,7 +16,7 @@ Baton is a macOS tool that aggregates local session history from four AI coding 
 
 - **Pick your agents.** On first launch Baton asks which agents to read; detected ones start checked. Change the choice any time in Settings (`⌘,`, the toolbar button, or the command palette). Unchecking an agent only stops reading it. Nothing is deleted, and the handoff log and archive marks are kept.
 - **About page** with the version, enabled agents, handoff count, data and backup folders (with sizes), the engine's Python version and the project link.
-- **Select, then open.** A single click selects a session; double-click (or `↵`) opens it.
+- **Click to open.** A single click opens a session. The arrow keys move the selection and `↵` opens it.
 - **Drag to hand off.** Drag a card onto an agent in the dock, or press `⌘T` in the reader.
 
 ## Why

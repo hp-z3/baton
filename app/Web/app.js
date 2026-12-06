@@ -1254,7 +1254,10 @@ ${row('项目主页', `<span class="mono">${esc(a.repo)}</span><button class="ln
         { label: '轮数最多', icon: ic(S.sort === 'turns' ? 'check' : 'sort'), run: () => setSort('turns') },
       ]);
     },
-    pick: (el) => setFocus(el.dataset.key, false), // single click selects; double click opens (see dblclick)
+    pick: (el) => { // single click opens the session
+      if (S.view !== 'home' || S.pal || S.setup || (S.job && !S.job.bg)) return;
+      openReader(S.byKey.get(el.dataset.key));
+    },
     openrelay: (el) => {
       const e = S.history.find((x) => String(x.id) === el.dataset.id);
       if (!e) return;
@@ -1339,14 +1342,6 @@ ${row('项目主页', `<span class="mono">${esc(a.repo)}</span><button class="ln
     S.pal.sel = i;
     $$('#pallist .pr.on').forEach((x) => x.classList.remove('on'));
     pr.classList.add('on');
-  });
-
-  document.addEventListener('dblclick', (e) => {
-    if (S.view !== 'home' || S.pal || S.setup || S.menu || (S.job && !S.job.bg)) return;
-    const card = e.target.closest('#scroll [data-key]');
-    if (!card || e.target.closest('button')) return;
-    const s = S.byKey.get(card.dataset.key);
-    if (s) { e.preventDefault(); openReader(s); }
   });
 
   document.addEventListener('contextmenu', (e) => {

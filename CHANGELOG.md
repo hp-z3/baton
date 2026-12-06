@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Changed
+- A single click on a session opens it. The double-click requirement is gone. Arrow keys still move the selection and `↵` opens it.
 - Home list hides sessions not updated in the last 14 days. They are not deleted or archived. A filter chip (显示 2 周前的会话) shows them, and the choice is kept in preferences. This keeps the list responsive when there are many sessions.
 
 ## [0.1.1]
